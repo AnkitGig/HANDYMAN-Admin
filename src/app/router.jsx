@@ -15,6 +15,7 @@ const CustomerDetail = lazy(() => import('../features/customers/CustomerDetailPa
 const Categories = lazy(() => import('../features/categories/CategoriesPage'));
 const CategoryDetail = lazy(() => import('../features/categories/CategoryDetailPage'));
 const Subcategories = lazy(() => import('../features/categories/SubcategoriesPage'));
+const SubcategoryDetail = lazy(() => import('../features/categories/SubcategoryDetailPage'));
 const Payments = lazy(() => import('../features/payments/PaymentsPage'));
 const Reviews = lazy(() => import('../features/reviews/ReviewsPage'));
 const Support = lazy(() => import('../features/support/SupportPage'));
@@ -35,6 +36,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.CATEGORIES, element: <Categories /> },
       { path: ROUTES.CATEGORY_DETAIL, element: <CategoryDetail /> },
       { path: ROUTES.SUBCATEGORIES, element: <Subcategories /> },
+      { path: ROUTES.SUBCATEGORY_DETAIL, element: <SubcategoryDetail /> },
       { path: ROUTES.PAYMENTS, element: <Payments /> },
       { path: ROUTES.REVIEWS, element: <Reviews /> },
       { path: ROUTES.SUPPORT, element: <Support /> },

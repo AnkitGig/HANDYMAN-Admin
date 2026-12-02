@@ -350,15 +350,16 @@ export function getAuthToken() {
 
 export async function request(path, { method = 'GET', body, headers } = {}) {
   const token = getAuthToken();
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const res = await fetch(BASE_URL + path, {
     method,
     headers: {
       accept: '*/*',
-      'Content-Type': 'application/json',
+      ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
   });
 
   const data = await res.json().catch(() => null);
@@ -408,6 +409,32 @@ export function normalizeSubcategory(s) {
   };
 }
 
+export function buildSubcategoryPayload({ categoryId, name, slug, description, status = 'ACTIVE', order = 1, isPopular = false }) {
+  return {
+    categoryId,
+    name: String(name || '').trim(),
+    slug: String(slug || '').trim(),
+    description: String(description || '').trim(),
+    status: toApiStatus(status),
+    order: Number(order) || 0,
+    isPopular: Boolean(isPopular),
+  };
+}
+
+export function buildCategoryFormData({ name, slug, description, skills, order = 1, isPopular = false, status = 'ACTIVE', icon, image }) {
+  const fd = new FormData();
+  fd.append('name', String(name || '').trim());
+  fd.append('slug', String(slug || '').trim());
+  fd.append('description', String(description || '').trim());
+  fd.append('skills', Array.isArray(skills) ? skills.join(',') : String(skills || '').trim());
+  fd.append('order', String(Number(order) || 1));
+  fd.append('isPopular', String(Boolean(isPopular)));
+  fd.append('status', toApiStatus(status));
+  if (icon instanceof File) fd.append('icon', icon);
+  fd.append('image', image instanceof File ? image : '');
+  return fd;
+}
+
 export const api = {
   async getCategories() {
     const res = await request('/categories');
@@ -421,29 +448,53 @@ export const api = {
     if (!res?.data) throw new Error(res?.message || 'Category not found');
     return normalizeCategory(res.data);
   },
+  async createCategory(payload) {
+    const res = await request('/categories', { method: 'POST', body: buildCategoryFormData(payload) });
+    if (!res?.data) throw new Error(res?.message || 'Failed to create category');
+    return normalizeCategory(res.data);
+  },
+  async updateCategory(id, payload) {
+    const res = await request(`/categories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: buildCategoryFormData(payload),
+    });
+    if (!res?.data) throw new Error(res?.message || 'Failed to update category');
+    return normalizeCategory(res.data);
+  },
+  async deleteCategory(id) {
+    return request(`/categories/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
   async getSubcategories(categoryId) {
-    const res = await request('/subcategories');
+    const query = categoryId ? `?categoryId=${encodeURIComponent(categoryId)}` : '';
+    const res = await request(`/subcategories${query}`);
     const items = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-    const normalized = items
+    return items
       .map(normalizeSubcategory)
       .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
-    return categoryId ? normalized.filter((s) => s.categoryId === categoryId) : normalized;
   },
-  async createSubcategory({ categoryId, name, slug, description, status = 'ACTIVE', order = 1, isPopular = false }) {
+  async getSubcategory(id) {
+    const res = await request(`/subcategories/${encodeURIComponent(id)}`);
+    if (!res?.data) throw new Error(res?.message || 'Subcategory not found');
+    return normalizeSubcategory(res.data);
+  },
+  async createSubcategory(payload) {
     const res = await request('/subcategories', {
       method: 'POST',
-      body: {
-        categoryId,
-        name: String(name || '').trim(),
-        slug: String(slug || '').trim(),
-        description: String(description || '').trim(),
-        status: toApiStatus(status),
-        order: Number(order) || 0,
-        isPopular: Boolean(isPopular),
-      },
+      body: buildSubcategoryPayload(payload),
     });
     if (!res?.data) throw new Error(res?.message || 'Failed to create subcategory');
     return normalizeSubcategory(res.data);
+  },
+  async updateSubcategory(id, payload) {
+    const res = await request(`/subcategories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: buildSubcategoryPayload(payload),
+    });
+    if (!res?.data) throw new Error(res?.message || 'Failed to update subcategory');
+    return normalizeSubcategory(res.data);
+  },
+  async deleteSubcategory(id) {
+    return request(`/subcategories/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
   async list(resource) {
     if (resource === 'categories') return this.getCategories();

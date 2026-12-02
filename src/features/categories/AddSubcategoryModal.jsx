@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
+import { toSlug } from '../../utils/slug';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 
-const toSlug = (v) =>
-  String(v || '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-export default function AddSubcategoryModal({ open, onClose, initialCategoryId = '', categories: initialCategories, onCreated }) {
+export default function AddSubcategoryModal({
+  open,
+  onClose,
+  subcategory = null,
+  initialCategoryId = '',
+  categories: initialCategories,
+  onCreated,
+  onSaved,
+}) {
+  const isEdit = Boolean(subcategory?.id);
   const [categories, setCategories] = useState(initialCategories || []);
   const [categoryId, setCategoryId] = useState(initialCategoryId);
   const [name, setName] = useState('');
@@ -26,15 +29,30 @@ export default function AddSubcategoryModal({ open, onClose, initialCategoryId =
 
   useEffect(() => {
     if (!open) return;
-    setName('');
-    setSlug('');
-    setSlugEdited(false);
-    setDescription('');
-    setOrder('1');
-    setStatus('ACTIVE');
-    setIsPopular(true);
+    if (subcategory) {
+      setCategoryId(subcategory.categoryId || initialCategoryId || '');
+      setName(subcategory.name || '');
+      setSlug(subcategory.slug || '');
+      setSlugEdited(true);
+      setDescription(subcategory.description || '');
+      setOrder(String(subcategory.order ?? 1));
+      setStatus(
+        String(subcategory.status || '').toUpperCase() === 'INACTIVE' || subcategory.status === 'Inactive'
+          ? 'INACTIVE'
+          : 'ACTIVE'
+      );
+      setIsPopular(Boolean(subcategory.isPopular));
+    } else {
+      setName('');
+      setSlug('');
+      setSlugEdited(false);
+      setDescription('');
+      setOrder('1');
+      setStatus('ACTIVE');
+      setIsPopular(true);
+      setCategoryId(initialCategoryId || initialCategories?.[0]?.id || '');
+    }
     setError('');
-    setCategoryId(initialCategoryId || initialCategories?.[0]?.id || '');
 
     if (!initialCategories?.length) {
       let active = true;
@@ -42,7 +60,7 @@ export default function AddSubcategoryModal({ open, onClose, initialCategoryId =
         .then((list) => {
           if (!active) return;
           setCategories(list);
-          setCategoryId((prev) => prev || initialCategoryId || list[0]?.id || '');
+          setCategoryId((prev) => prev || subcategory?.categoryId || initialCategoryId || list[0]?.id || '');
         })
         .catch((err) => {
           if (active) setError(err.message || 'Failed to load categories');
@@ -50,7 +68,7 @@ export default function AddSubcategoryModal({ open, onClose, initialCategoryId =
       return () => { active = false; };
     }
     setCategories(initialCategories);
-  }, [open, initialCategoryId, initialCategories]);
+  }, [open, subcategory, initialCategoryId, initialCategories]);
 
   if (!open) return null;
 
@@ -68,26 +86,30 @@ export default function AddSubcategoryModal({ open, onClose, initialCategoryId =
     setBusy(true);
     setError('');
     try {
-      const created = await api.createSubcategory({
+      const payload = {
         categoryId,
         name,
         slug: slug || toSlug(name),
         description,
         status,
-        order: Number(order) || 1,
+        order: Number(order) || 0,
         isPopular,
-      });
-      onCreated?.(created);
+      };
+      const saved = isEdit
+        ? await api.updateSubcategory(subcategory.id, payload)
+        : await api.createSubcategory(payload);
+      if (isEdit) onSaved?.(saved);
+      else onCreated?.(saved);
       onClose();
     } catch (err) {
-      setError(err.message || 'Failed to add subcategory');
+      setError(err.message || (isEdit ? 'Failed to update subcategory' : 'Failed to add subcategory'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal title="Add Subcategory" onClose={onClose}>
+    <Modal title={isEdit ? 'Edit Subcategory' : 'Add Subcategory'} onClose={onClose}>
       <form className="space-y-3.5" onSubmit={handleSubmit}>
         <label className="block text-[13px] font-semibold">
           Category *
@@ -170,7 +192,7 @@ export default function AddSubcategoryModal({ open, onClose, initialCategoryId =
 
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="light" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button disabled={busy}>{busy ? 'Saving…' : 'Save Subcategory'}</Button>
+          <Button disabled={busy}>{busy ? 'Saving…' : isEdit ? 'Update Subcategory' : 'Save Subcategory'}</Button>
         </div>
       </form>
     </Modal>

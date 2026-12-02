@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Layers, CheckCircle2, Ban, Star, Tag, Plus, Save, Trash2 } from 'lucide-react';
+import { ROUTES } from '../../constants/routes';
+import { api } from '../../services/api';
 import { ListPage, RowActions } from '../../components/common/ListPage';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -7,22 +9,92 @@ import AddSubcategoryModal from './AddSubcategoryModal';
 
 function Panel({ row, ctx }) {
   const [f, setF] = useState(row);
-  const set = (p) => setF({ ...f, ...p });
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(Boolean(row._id));
+  const [fetchError, setFetchError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    api.getCategories()
+      .then((list) => { if (active) setCategories(list); })
+      .catch(() => {});
+    if (!row._id) return () => { active = false; };
+    setLoading(true);
+    setFetchError('');
+    api.getSubcategory(row._id)
+      .then((fresh) => {
+        if (active && !dirtyRef.current) setF(fresh);
+      })
+      .catch((err) => {
+        if (active) setFetchError(err.message || 'Failed to load subcategory details');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [row._id]);
+
+  const set = (p) => {
+    dirtyRef.current = true;
+    setF((prev) => ({ ...prev, ...p }));
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      const updated = await ctx.update(row.id, f);
+      if (updated) setF(updated);
+    } catch (err) {
+      setSaveError(err.message || 'Failed to update subcategory');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-        <p><span className="font-semibold text-slate-800">Category:</span> {f.categoryName}</p>
-        <p className="mt-1"><span className="font-semibold text-slate-800">Slug:</span> {f.slug}</p>
-        <p className="mt-1"><span className="font-semibold text-slate-800">Order:</span> {f.order ?? '—'}</p>
-      </div>
+      {loading && <p className="text-center text-xs font-medium text-slate-400">Refreshing subcategory details…</p>}
+      {fetchError && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600">{fetchError}</p>}
+      <label className="block text-sm font-bold">
+        Category *
+        <select className="field mt-1.5 font-normal" value={f.categoryId || ''} onChange={(e) => set({ categoryId: e.target.value })}>
+          <option value="">Select category</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </select>
+      </label>
       <label className="block text-sm font-bold">Subcategory Name *<input className="field mt-1.5 font-normal" value={f.name} onChange={(e) => set({ name: e.target.value })} /></label>
+      <label className="block text-sm font-bold">Slug *<input className="field mt-1.5 font-normal" value={f.slug || ''} onChange={(e) => set({ slug: e.target.value })} /></label>
       <label className="block text-sm font-bold">Description<textarea rows={3} className="field mt-1.5 font-normal" value={f.description || ''} onChange={(e) => set({ description: e.target.value })} /></label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block text-sm font-bold">
+          Order
+          <input type="number" min={0} className="field mt-1.5 font-normal" value={f.order ?? 1} onChange={(e) => set({ order: e.target.value })} />
+        </label>
+        <div className="flex items-end pb-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-700">
+            <input
+              type="checkbox"
+              checked={Boolean(f.isPopular)}
+              onChange={(e) => set({ isPopular: e.target.checked })}
+              className="h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand"
+            />
+            Popular
+          </label>
+        </div>
+      </div>
       <div><p className="mb-2 text-sm font-bold">Status</p>
-        <button onClick={() => set({ status: f.status === 'Active' ? 'Inactive' : 'Active' })} className="flex items-center gap-3 text-sm font-medium">
+        <button type="button" onClick={() => set({ status: f.status === 'Active' ? 'Inactive' : 'Active' })} className="flex items-center gap-3 text-sm font-medium">
           <span className={`relative h-6 w-11 rounded-full transition ${f.status === 'Active' ? 'bg-green-500' : 'bg-slate-300'}`}>
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${f.status === 'Active' ? 'left-[22px]' : 'left-0.5'}`} /></span>{f.status}</button></div>
-      <button className="btn-primary w-full" onClick={() => ctx.update(row.id, f)}><Save size={16} />Update Subcategory</button>
-      <button className="btn-danger w-full" onClick={() => ctx.confirm('Delete this subcategory?', () => ctx.remove(row.id))}><Trash2 size={16} />Delete Subcategory</button>
+      {saveError && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600">{saveError}</p>}
+      <button className="btn-primary w-full" onClick={handleSave} disabled={saving}><Save size={16} />{saving ? 'Updating…' : 'Update Subcategory'}</button>
+      <button className="btn-danger w-full" onClick={() => ctx.confirm('Delete this subcategory?', () => ctx.remove(row.id))} disabled={saving}><Trash2 size={16} />Delete Subcategory</button>
     </div>
   );
 }
@@ -38,9 +110,12 @@ export default function SubcategoriesPage() {
         sub="Create and manage service subcategories under each category."
         noun="subcategories"
         file="subcategories"
-        panelTitle="Subcategory Details"
+        panelTitle="Edit Subcategory"
         resource="subcategories"
+        detailPath={ROUTES.SUBCATEGORY_DETAIL}
         refreshKey={refreshKey}
+        onUpdate={(id, data) => api.updateSubcategory(id, data)}
+        onRemove={(id) => api.deleteSubcategory(id)}
         searchPh="Search by subcategory, slug, or category..."
         searchKeys={['name', 'slug', 'categoryName']}
         tabs={['Active', 'Inactive']}

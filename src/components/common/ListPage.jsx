@@ -74,13 +74,15 @@ export function DefaultPanel({ row, ctx }) {
 
 export function ListPage({
   title, sub, stats, tabKey = 'status', tabs = [], searchPh, searchKeys, filters = [], columns, resource,
-  noun, add, headerExtra, refreshKey = 0, panel: PanelComponent = DefaultPanel, panelTitle = 'Details', file, detailPath,
+  noun, add, headerExtra, refreshKey = 0, onUpdate, onRemove, panel: PanelComponent = DefaultPanel, panelTitle = 'Details', file, detailPath,
   children,
 }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState('');
   const [tab, setTab] = useState('All');
   const [q, setQ] = useState('');
   const [f, setF] = useState({});
@@ -106,9 +108,19 @@ export function ListPage({
   const cap = noun[0].toUpperCase() + noun.slice(1);
 
   const ctx = {
-    statuses: tabs, detailPath, confirm: (message, onYes) => setConfirm({ message, onYes }), open: (r) => setSelId(r.id), close: () => setSelId(null),
-    update: (id, patch) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r))),
-    remove: (id) => { setRows((rs) => rs.filter((r) => r.id !== id)); setSelId(null); },
+    statuses: tabs, detailPath,
+    confirm: (message, onYes) => { setConfirmError(''); setConfirm({ message, onYes }); },
+    open: (r) => setSelId(r.id), close: () => setSelId(null),
+    update: async (id, patch) => {
+      const next = onUpdate ? await onUpdate(id, patch) : patch;
+      setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...next } : r)));
+      return next;
+    },
+    remove: async (id) => {
+      if (onRemove) await onRemove(id);
+      setRows((rs) => rs.filter((r) => r.id !== id));
+      setSelId(null);
+    },
   };
   const reset = () => { setQ(''); setF({}); setTab('All'); setPage(1); };
 
@@ -173,7 +185,26 @@ export function ListPage({
           </form>
         </Modal>
       )}
-    {confirm && <ConfirmDialog message={confirm.message} onCancel={() => setConfirm(null)} onConfirm={() => { confirm.onYes(); setConfirm(null); }} />}
+    {confirm && (
+      <ConfirmDialog
+        message={confirm.message}
+        busy={confirmBusy}
+        error={confirmError}
+        onCancel={() => { setConfirm(null); setConfirmError(''); }}
+        onConfirm={async () => {
+          setConfirmBusy(true);
+          setConfirmError('');
+          try {
+            await confirm.onYes();
+            setConfirm(null);
+          } catch (err) {
+            setConfirmError(err.message || 'Action failed');
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
+    )}
     {children}
     </div>
   );

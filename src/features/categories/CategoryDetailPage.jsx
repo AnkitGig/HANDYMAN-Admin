@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, Hash, Layers, ListChecks, Plus, Star, Tag, Wrench } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Eye, Hash, Layers, ListChecks, Pencil, Plus, Star, Tag, Trash2, Wrench } from 'lucide-react';
 import { ROUTES } from '../../constants/routes';
 import { api } from '../../services/api';
 import { formatDate } from '../../utils/formatDate';
+import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { Loader } from '../../components/common/Loader';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Badge } from '../../components/ui/Badge';
@@ -11,6 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Table } from '../../components/ui/Table';
+import AddCategoryModal from './AddCategoryModal';
 import AddSubcategoryModal from './AddSubcategoryModal';
 
 export default function CategoryDetailPage() {
@@ -22,7 +24,11 @@ export default function CategoryDetailPage() {
   const [error, setError] = useState('');
   const [imgErr, setImgErr] = useState(false);
   const [activeTab, setActiveTab] = useState('subcategories');
+  const [editOpen, setEditOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -65,6 +71,17 @@ export default function CategoryDetailPage() {
     { h: 'Description', r: (r) => <span className="block max-w-md truncate text-slate-600">{r.description}</span> },
     { h: 'Status', r: (r) => <Badge>{r.status}</Badge> },
     { h: 'Created On', r: (r) => r.created },
+    {
+      h: 'Action',
+      r: (r) => (
+        <button
+          onClick={() => navigate(ROUTES.SUBCATEGORY_DETAIL.replace(':id', r.id))}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand hover:bg-brand-50 transition"
+        >
+          <Eye size={14} /> View
+        </button>
+      ),
+    },
   ];
 
   if (loading) {
@@ -120,6 +137,20 @@ export default function CategoryDetailPage() {
         <Button onClick={() => setAddSubOpen(true)}>
           <Plus size={16} /> Add Subcategory
         </Button>
+        <button
+          type="button"
+          onClick={() => setEditOpen(true)}
+          className="btn-light inline-flex items-center gap-2 text-sm font-semibold"
+        >
+          <Pencil size={15} /> Edit
+        </button>
+        <button
+          type="button"
+          onClick={() => { setDeleteError(''); setConfirmDelete(true); }}
+          className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 transition"
+        >
+          <Trash2 size={15} /> Delete
+        </button>
       </PageHeader>
 
       <Card className="p-6">
@@ -261,6 +292,16 @@ export default function CategoryDetailPage() {
         </div>
       </Card>
 
+      <AddCategoryModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        category={category}
+        onSaved={(updated) => {
+          setImgErr(false);
+          setCategory(updated);
+        }}
+      />
+
       <AddSubcategoryModal
         open={addSubOpen}
         onClose={() => setAddSubOpen(false)}
@@ -272,6 +313,27 @@ export default function CategoryDetailPage() {
           )
         }
       />
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title="Delete Category"
+          message={`Are you sure you want to delete "${category.name}"?`}
+          busy={deleteBusy}
+          error={deleteError}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={async () => {
+            setDeleteBusy(true);
+            setDeleteError('');
+            try {
+              await api.deleteCategory(category.id);
+              navigate(ROUTES.CATEGORIES);
+            } catch (err) {
+              setDeleteError(err.message || 'Failed to delete category');
+              setDeleteBusy(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
