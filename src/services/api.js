@@ -339,29 +339,86 @@ export const topCats = [['Home Cleaning', 28], ['AC Repair & Service', 22], ['Pl
 export const mock = { bookings, customers, providers, categories, payments, reviews, tickets, trend, statusSplit, topCats };
 
 // ---------------- API client ----------------
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://node.aitechnotech.in/handyman/api/v1').replace(/\/+$/, '');
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+const TOKEN_KEY = 'gts_admin_token';
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
+export function getAuthToken() {
+  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+
 export async function request(path, { method = 'GET', body, headers } = {}) {
+  const token = getAuthToken();
   const res = await fetch(BASE_URL + path, {
-    method, headers: { 'Content-Type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined,
+    method,
+    headers: {
+      accept: '*/*',
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  return res.json();
+
+  const data = await res.json().catch(() => null);
+  const apiFailed = data && (data.success === false || (typeof data.statusCode === 'number' && data.statusCode >= 400));
+
+  if (!res.ok || apiFailed) {
+    const message = data?.message || data?.error || `Request failed (${res.status})`;
+    throw new Error(Array.isArray(message) ? message.join(', ') : message);
+  }
+
+  return data;
+}
+
+const normalizeStatus = (s) => {
+  if (!s) return 'Active';
+  const upper = String(s).toUpperCase();
+  if (upper === 'ACTIVE') return 'Active';
+  if (upper === 'INACTIVE') return 'Inactive';
+  return s;
+};
+
+export function normalizeCategory(c) {
+  const skills = Array.isArray(c.skills) ? c.skills : [];
+  return {
+    ...c,
+    id: c._id || c.id,
+    icon: c.icon || c.image || '',
+    services: typeof c.services === 'number' ? c.services : skills.length,
+    skills,
+    status: normalizeStatus(c.status),
+    created: c.created || (c.createdAt ? formatDate(c.createdAt, false) : ''),
+  };
 }
 
 export const api = {
+  async getCategories() {
+    const res = await request('/categories');
+    const items = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+    return items
+      .map(normalizeCategory)
+      .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
+  },
+  async getCategory(id) {
+    const res = await request(`/categories/${encodeURIComponent(id)}`);
+    if (!res?.data) throw new Error(res?.message || 'Category not found');
+    return normalizeCategory(res.data);
+  },
   async list(resource) {
+    if (resource === 'categories') return this.getCategories();
     if (USE_MOCK) { await wait(); return mock[resource].map((r) => ({ ...r })); }
     return request('/' + resource);
   },
   async login(email, password) {
-    if (USE_MOCK) {
-      await wait(300);
-      if (!email || !password) throw new Error('Email and password are required');
-      return { name: 'Admin', email };
+    if (!email || !password) throw new Error('Email and password are required');
+    const res = await request('/auth/login', { method: 'POST', body: { email, password } });
+    const accessToken = res?.data?.accessToken;
+    const user = res?.data?.user;
+    if (!accessToken || !user) {
+      throw new Error(res?.message || 'Invalid login response from server');
     }
-    return request('/auth/login', { method: 'POST', body: { email, password } });
+    return { user, accessToken, message: res.message };
   },
 };

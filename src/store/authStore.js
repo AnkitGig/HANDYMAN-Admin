@@ -1,19 +1,38 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
 
-// NOTE: demo auth only. Replace with real token-based auth from your backend.
-const KEY = 'gts_admin_user';
-const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const USER_KEY = 'gts_admin_user';
+const TOKEN_KEY = 'gts_admin_token';
+
+const loadSession = () => {
+  try {
+    const user = JSON.parse(localStorage.getItem(USER_KEY));
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!user || !token) return { user: null, token: null };
+    return { user, token };
+  } catch {
+    return { user: null, token: null };
+  }
+};
+
+const initial = loadSession();
 
 export const useAuthStore = create((set) => ({
-  user: load(),
+  user: initial.user,
+  token: initial.token,
   async login(email, password) {
-    const user = await api.login(email, password);
-    try { localStorage.setItem(KEY, JSON.stringify(user)); } catch { /* ignore */ }
-    set({ user });
+    const { user, accessToken } = await api.login(email, password);
+    try {
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+      localStorage.setItem(TOKEN_KEY, accessToken);
+    } catch { /* ignore */ }
+    set({ user, token: accessToken });
   },
   logout() {
-    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-    set({ user: null });
+    try {
+      localStorage.removeItem(USER_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+    } catch { /* ignore */ }
+    set({ user: null, token: null });
   },
 }));
