@@ -74,7 +74,7 @@ export function DefaultPanel({ row, ctx }) {
 
 export function ListPage({
   title, sub, stats, tabKey = 'status', tabs = [], searchPh, searchKeys, filters = [], columns, resource,
-  noun, add, panel: PanelComponent = DefaultPanel, panelTitle = 'Details', file, detailPath,
+  noun, add, headerExtra, refreshKey = 0, panel: PanelComponent = DefaultPanel, panelTitle = 'Details', file, detailPath,
   children,
 }) {
   const [rows, setRows] = useState([]);
@@ -97,9 +97,11 @@ export function ListPage({
   const view = list.slice(range[0], range[1]);
   useEffect(() => {
     let on = true;
+    setLoading(true);
+    setError('');
     api.list(resource).then((d) => on && setRows(d)).catch((e) => on && setError(e.message)).finally(() => on && setLoading(false));
     return () => { on = false; };
-  }, [resource]);
+  }, [resource, refreshKey]);
   const sel = rows.find((r) => r.id === selId);
   const cap = noun[0].toUpperCase() + noun.slice(1);
 
@@ -115,6 +117,7 @@ export function ListPage({
       <div className="min-w-0 flex-1">
         <PageHeader title={title} sub={sub}>
           <Button variant="light" onClick={() => csv(list, file || noun)}><Download size={16} />Export</Button>
+          {headerExtra}
           {add && <Button onClick={() => { setForm({}); setAdding(true); }}><Plus size={16} />{add.label}</Button>}
         </PageHeader>
 

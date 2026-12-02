@@ -1,4 +1,4 @@
-import { Home, CalendarDays, UserCog, User, List, CreditCard, Star, Headphones, Settings } from 'lucide-react';
+import { Home, CalendarDays, UserCog, User, List, Layers, CreditCard, Star, Headphones, Settings } from 'lucide-react';
 import { ROUTES as R } from './routes';
 
 export const SIDEBAR_MENU = [
@@ -7,6 +7,7 @@ export const SIDEBAR_MENU = [
   { to: R.PROVIDERS, label: 'Service Providers', icon: UserCog },
   { to: R.CUSTOMERS, label: 'Customers', icon: User },
   { to: R.CATEGORIES, label: 'Categories', icon: List },
+  { to: R.SUBCATEGORIES, label: 'Subcategories', icon: Layers },
   { to: R.PAYMENTS, label: 'Payments', icon: CreditCard },
   { to: R.REVIEWS, label: 'Reviews', icon: Star },
   { to: R.SUPPORT, label: 'Support', icon: Headphones },

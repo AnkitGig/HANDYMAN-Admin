@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { LayoutGrid, CheckCircle2, Ban, Layers, Tag, Home, Snowflake, Wrench, Zap, Tv, Hammer, PaintRoller, Car, Save, Trash2 } from 'lucide-react';
+import { LayoutGrid, CheckCircle2, Ban, Layers, Tag, Home, Snowflake, Wrench, Zap, Tv, Hammer, PaintRoller, Car, Save, Trash2, Plus } from 'lucide-react';
 import { formatDate } from '../../utils/formatDate';
+import { ROUTES } from '../../constants/routes';
 import { api } from '../../services/api';
 import { ListPage, RowActions } from '../../components/common/ListPage';
 import { Badge } from '../../components/ui/Badge';
+import AddSubcategoryModal from './AddSubcategoryModal';
 
 
 const ICONS = { home: Home, ac: Snowflake, plumb: Wrench, elec: Zap, appl: Tv, carp: Hammer, paint: PaintRoller, car: Car };
@@ -31,6 +33,8 @@ function Panel({ row, ctx }) {
   const [f, setF] = useState(row);
   const [loading, setLoading] = useState(Boolean(row._id));
   const [fetchError, setFetchError] = useState('');
+  const [subcategories, setSubcategories] = useState([]);
+  const [addSubOpen, setAddSubOpen] = useState(false);
   const dirtyRef = useRef(false);
 
   useEffect(() => {
@@ -38,9 +42,11 @@ function Panel({ row, ctx }) {
     let active = true;
     setLoading(true);
     setFetchError('');
-    api.getCategory(row._id)
-      .then((fresh) => {
-        if (active && !dirtyRef.current) setF(fresh);
+    Promise.all([api.getCategory(row._id), api.getSubcategories(row._id).catch(() => [])])
+      .then(([fresh, subs]) => {
+        if (!active) return;
+        if (!dirtyRef.current) setF(fresh);
+        setSubcategories(subs);
       })
       .catch((err) => {
         if (active) setFetchError(err.message || 'Failed to load category details');
@@ -75,6 +81,31 @@ function Panel({ row, ctx }) {
           </div>
         </div>
       )}
+      {row._id && (
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-sm font-bold">Subcategories ({subcategories.length})</p>
+            <button
+              type="button"
+              onClick={() => setAddSubOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand hover:bg-brand-100 transition"
+            >
+              <Plus size={13} />Add
+            </button>
+          </div>
+          {subcategories.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {subcategories.map((sub) => (
+                <span key={sub.id} className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+                  {sub.name}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400">No subcategories yet.</p>
+          )}
+        </div>
+      )}
       {!isImageUrl(f.icon) && (
         <div><p className="mb-2 text-sm font-bold">Icon</p>
           <div className="flex flex-wrap gap-2">{Object.keys(ICONS).slice(0, 6).map((k) => (
@@ -86,6 +117,12 @@ function Panel({ row, ctx }) {
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${f.status === 'Active' ? 'left-[22px]' : 'left-0.5'}`} /></span>{f.status}</button></div>
       <button className="btn-primary w-full" onClick={() => ctx.update(row.id, f)}><Save size={16} />Update Category</button>
       <button className="btn-danger w-full" onClick={() => ctx.confirm('Delete this category?', () => ctx.remove(row.id))}><Trash2 size={16} />Delete Category</button>
+      <AddSubcategoryModal
+        open={addSubOpen}
+        onClose={() => setAddSubOpen(false)}
+        initialCategoryId={row._id}
+        onCreated={(created) => setSubcategories((prev) => [...prev, created])}
+      />
     </div>
   );
 }
@@ -94,7 +131,7 @@ export default function Categories() {
   return (
     <ListPage
       title="Service Categories" sub="Create and manage service categories and their details." noun="categories" file="categories" panelTitle="Edit Category"
-      resource="categories" searchPh="Search by category name..." searchKeys={['name', 'slug']} tabs={['Active', 'Inactive']} panel={Panel}
+      resource="categories" detailPath={ROUTES.CATEGORY_DETAIL} searchPh="Search by category name..." searchKeys={['name', 'slug']} tabs={['Active', 'Inactive']} panel={Panel}
       filters={[{ key: 'status', label: 'All Status', icon: Tag, options: ['Active', 'Inactive'] }]}
       add={{
         label: 'Add Category', fields: [['name', 'Category name'], ['description', 'Description']],

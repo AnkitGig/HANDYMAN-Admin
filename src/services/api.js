@@ -380,6 +380,8 @@ const normalizeStatus = (s) => {
   return s;
 };
 
+const toApiStatus = (s) => (String(s).toUpperCase() === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE');
+
 export function normalizeCategory(c) {
   const skills = Array.isArray(c.skills) ? c.skills : [];
   return {
@@ -390,6 +392,19 @@ export function normalizeCategory(c) {
     skills,
     status: normalizeStatus(c.status),
     created: c.created || (c.createdAt ? formatDate(c.createdAt, false) : ''),
+  };
+}
+
+export function normalizeSubcategory(s) {
+  const cat = s.categoryId && typeof s.categoryId === 'object' ? s.categoryId : null;
+  return {
+    ...s,
+    id: s._id || s.id,
+    categoryId: cat ? cat._id : (s.categoryId || ''),
+    categoryName: cat ? cat.name : (s.categoryName || '—'),
+    categorySlug: cat ? cat.slug : (s.categorySlug || ''),
+    status: normalizeStatus(s.status),
+    created: s.created || (s.createdAt ? formatDate(s.createdAt, false) : ''),
   };
 }
 
@@ -406,8 +421,33 @@ export const api = {
     if (!res?.data) throw new Error(res?.message || 'Category not found');
     return normalizeCategory(res.data);
   },
+  async getSubcategories(categoryId) {
+    const res = await request('/subcategories');
+    const items = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+    const normalized = items
+      .map(normalizeSubcategory)
+      .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
+    return categoryId ? normalized.filter((s) => s.categoryId === categoryId) : normalized;
+  },
+  async createSubcategory({ categoryId, name, slug, description, status = 'ACTIVE', order = 1, isPopular = false }) {
+    const res = await request('/subcategories', {
+      method: 'POST',
+      body: {
+        categoryId,
+        name: String(name || '').trim(),
+        slug: String(slug || '').trim(),
+        description: String(description || '').trim(),
+        status: toApiStatus(status),
+        order: Number(order) || 0,
+        isPopular: Boolean(isPopular),
+      },
+    });
+    if (!res?.data) throw new Error(res?.message || 'Failed to create subcategory');
+    return normalizeSubcategory(res.data);
+  },
   async list(resource) {
     if (resource === 'categories') return this.getCategories();
+    if (resource === 'subcategories') return this.getSubcategories();
     if (USE_MOCK) { await wait(); return mock[resource].map((r) => ({ ...r })); }
     return request('/' + resource);
   },
