@@ -10,7 +10,6 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { PageHeader } from '../../components/ui/PageHeader';
-import AddSubcategoryModal from './AddSubcategoryModal';
 
 export default function SubcategoryDetailPage() {
   const { id } = useParams();
@@ -18,7 +17,6 @@ export default function SubcategoryDetailPage() {
   const [subcategory, setSubcategory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -96,7 +94,11 @@ export default function SubcategoryDetailPage() {
         )}
         <button
           type="button"
-          onClick={() => setEditOpen(true)}
+          onClick={() =>
+            navigate(ROUTES.SUBCATEGORY_EDIT.replace(':id', subcategory.id), {
+              state: { returnTo: ROUTES.SUBCATEGORY_DETAIL.replace(':id', subcategory.id) },
+            })
+          }
           className="btn-light inline-flex items-center gap-2 text-sm font-semibold"
         >
           <Pencil size={15} /> Edit
@@ -198,13 +200,6 @@ export default function SubcategoryDetailPage() {
           </div>
         </div>
       </Card>
-
-      <AddSubcategoryModal
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
-        subcategory={subcategory}
-        onSaved={(updated) => setSubcategory(updated)}
-      />
 
       {confirmDelete && (
         <ConfirmDialog

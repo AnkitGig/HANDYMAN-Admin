@@ -12,7 +12,6 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Table } from '../../components/ui/Table';
-import AddCategoryModal from './AddCategoryModal';
 import AddSubcategoryModal from './AddSubcategoryModal';
 
 export default function CategoryDetailPage() {
@@ -24,7 +23,6 @@ export default function CategoryDetailPage() {
   const [error, setError] = useState('');
   const [imgErr, setImgErr] = useState(false);
   const [activeTab, setActiveTab] = useState('subcategories');
-  const [editOpen, setEditOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -139,7 +137,11 @@ export default function CategoryDetailPage() {
         </Button>
         <button
           type="button"
-          onClick={() => setEditOpen(true)}
+          onClick={() =>
+            navigate(ROUTES.CATEGORY_EDIT.replace(':id', category.id), {
+              state: { returnTo: ROUTES.CATEGORY_DETAIL.replace(':id', category.id) },
+            })
+          }
           className="btn-light inline-flex items-center gap-2 text-sm font-semibold"
         >
           <Pencil size={15} /> Edit
@@ -291,16 +293,6 @@ export default function CategoryDetailPage() {
           )}
         </div>
       </Card>
-
-      <AddCategoryModal
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
-        category={category}
-        onSaved={(updated) => {
-          setImgErr(false);
-          setCategory(updated);
-        }}
-      />
 
       <AddSubcategoryModal
         open={addSubOpen}

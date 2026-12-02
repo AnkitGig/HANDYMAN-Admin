@@ -40,11 +40,18 @@ export function RowActions({ r, ctx, edit = true, del = true, extra }) {
       ctx.open(r);
     }
   };
+  const handleEdit = () => {
+    if (ctx.editPath) {
+      navigate(ctx.editPath.replace(':id', r.id));
+    } else {
+      ctx.open(r);
+    }
+  };
   return (
     <div className="flex items-center gap-2.5">
       {extra && extra(r, ctx)}
       <button className={b} aria-label="View" title="View details" onClick={handleView}><Eye size={16} /></button>
-      {edit && <button className={b} aria-label="Edit" title="Edit" onClick={() => ctx.open(r)}><Pencil size={15} /></button>}
+      {edit && <button className={b} aria-label="Edit" title="Edit" onClick={handleEdit}><Pencil size={15} /></button>}
       {del && <button className="text-brand hover:text-brand-dark" aria-label="Delete" title="Delete"
         onClick={() => ctx.confirm('Delete this record?', () => ctx.remove(r.id))}><Trash2 size={15} /></button>}
     </div>
@@ -74,7 +81,7 @@ export function DefaultPanel({ row, ctx }) {
 
 export function ListPage({
   title, sub, stats, tabKey = 'status', tabs = [], searchPh, searchKeys, filters = [], columns, resource,
-  noun, add, headerExtra, refreshKey = 0, onUpdate, onRemove, panel: PanelComponent = DefaultPanel, panelTitle = 'Details', file, detailPath,
+  noun, add, headerExtra, refreshKey = 0, onUpdate, onRemove, panel: PanelComponent = DefaultPanel, panelTitle = 'Details', file, detailPath, editPath,
   children,
 }) {
   const [rows, setRows] = useState([]);
@@ -108,7 +115,7 @@ export function ListPage({
   const cap = noun[0].toUpperCase() + noun.slice(1);
 
   const ctx = {
-    statuses: tabs, detailPath,
+    statuses: tabs, detailPath, editPath,
     confirm: (message, onYes) => { setConfirmError(''); setConfirm({ message, onYes }); },
     open: (r) => setSelId(r.id), close: () => setSelId(null),
     update: async (id, patch) => {
