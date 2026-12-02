@@ -12,7 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Table } from '../../components/ui/Table';
-import AddSubcategoryModal from './AddSubcategoryModal';
+import AddSubcategoryModal from '../subcategories/AddSubcategoryModal';
 
 export default function CategoryDetailPage() {
   const { id } = useParams();

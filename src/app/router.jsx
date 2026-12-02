@@ -15,9 +15,9 @@ const CustomerDetail = lazy(() => import('../features/customers/CustomerDetailPa
 const Categories = lazy(() => import('../features/categories/CategoriesPage'));
 const AddCategory = lazy(() => import('../features/categories/AddCategoryPage'));
 const CategoryDetail = lazy(() => import('../features/categories/CategoryDetailPage'));
-const Subcategories = lazy(() => import('../features/categories/SubcategoriesPage'));
-const AddSubcategory = lazy(() => import('../features/categories/AddSubcategoryPage'));
-const SubcategoryDetail = lazy(() => import('../features/categories/SubcategoryDetailPage'));
+const Subcategories = lazy(() => import('../features/subcategories/SubcategoriesPage'));
+const AddSubcategory = lazy(() => import('../features/subcategories/AddSubcategoryPage'));
+const SubcategoryDetail = lazy(() => import('../features/subcategories/SubcategoryDetailPage'));
 const Payments = lazy(() => import('../features/payments/PaymentsPage'));
 const Reviews = lazy(() => import('../features/reviews/ReviewsPage'));
 const Support = lazy(() => import('../features/support/SupportPage'));
