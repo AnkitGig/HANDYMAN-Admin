@@ -5,6 +5,7 @@ import { toSlug } from '../../utils/slug';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ImageFileField } from '../../components/ui/ImageFileField';
 
 export default function SubcategoryForm({
   subcategory = null,
@@ -24,6 +25,7 @@ export default function SubcategoryForm({
   const [order, setOrder] = useState('1');
   const [status, setStatus] = useState('ACTIVE');
   const [isPopular, setIsPopular] = useState(true);
+  const [imageFile, setImageFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -51,6 +53,7 @@ export default function SubcategoryForm({
       setIsPopular(true);
       setCategoryId(initialCategoryId || initialCategories?.[0]?.id || '');
     }
+    setImageFile(null);
     setError('');
 
     if (!initialCategories?.length) {
@@ -89,8 +92,9 @@ export default function SubcategoryForm({
         slug: slug || toSlug(name),
         description,
         status,
-        order: Number(order) || 0,
+        order: Number(order) || 1,
         isPopular,
+        image: imageFile,
       };
       const saved = isEdit
         ? await api.updateSubcategory(subcategory.id, payload)
@@ -176,6 +180,8 @@ export default function SubcategoryForm({
           </select>
         </label>
       </div>
+
+      <ImageFileField label="Subcategory Image" file={imageFile} existingUrl={subcategory?.image} onChange={setImageFile} />
 
       <label className="flex cursor-pointer items-center gap-2.5 text-[13px] font-semibold text-slate-700">
         <input

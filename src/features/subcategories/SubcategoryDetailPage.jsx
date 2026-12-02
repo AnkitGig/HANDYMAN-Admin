@@ -17,6 +17,7 @@ export default function SubcategoryDetailPage() {
   const [subcategory, setSubcategory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [imgErr, setImgErr] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -24,6 +25,7 @@ export default function SubcategoryDetailPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
+    setImgErr(false);
     try {
       const data = await api.getSubcategory(id);
       setSubcategory(data);
@@ -133,9 +135,20 @@ export default function SubcategoryDetailPage() {
         <div className="grid items-center gap-6 md:grid-cols-2 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <div className="flex items-center gap-4">
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand">
-                <Layers size={28} />
-              </span>
+              {subcategory.image && !imgErr ? (
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+                  <img
+                    src={subcategory.image}
+                    alt={subcategory.name}
+                    className="h-full w-full object-cover"
+                    onError={() => setImgErr(true)}
+                  />
+                </span>
+              ) : (
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand">
+                  <Layers size={28} />
+                </span>
+              )}
               <div>
                 <h3 className="text-xl font-bold text-slate-900">{subcategory.name}</h3>
                 <p className="mt-1 text-sm text-slate-600">{subcategory.description}</p>

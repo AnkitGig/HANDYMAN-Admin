@@ -401,6 +401,7 @@ export function normalizeSubcategory(s) {
   return {
     ...s,
     id: s._id || s.id,
+    image: s.image || '',
     categoryId: cat ? cat._id : (s.categoryId || ''),
     categoryName: cat ? cat.name : (s.categoryName || '—'),
     categorySlug: cat ? cat.slug : (s.categorySlug || ''),
@@ -409,16 +410,17 @@ export function normalizeSubcategory(s) {
   };
 }
 
-export function buildSubcategoryPayload({ categoryId, name, slug, description, status = 'ACTIVE', order = 1, isPopular = false }) {
-  return {
-    categoryId,
-    name: String(name || '').trim(),
-    slug: String(slug || '').trim(),
-    description: String(description || '').trim(),
-    status: toApiStatus(status),
-    order: Number(order) || 0,
-    isPopular: Boolean(isPopular),
-  };
+export function buildSubcategoryFormData({ categoryId, name, slug, description, status = 'ACTIVE', order = 1, isPopular = false, image }) {
+  const fd = new FormData();
+  fd.append('categoryId', categoryId);
+  fd.append('name', String(name || '').trim());
+  fd.append('slug', String(slug || '').trim());
+  fd.append('description', String(description || '').trim());
+  fd.append('status', toApiStatus(status));
+  fd.append('order', String(Number(order) || 1));
+  fd.append('isPopular', String(Boolean(isPopular)));
+  if (image instanceof File) fd.append('image', image);
+  return fd;
 }
 
 export function buildCategoryFormData({ name, slug, description, skills, order = 1, isPopular = false, status = 'ACTIVE', icon, image }) {
@@ -480,7 +482,7 @@ export const api = {
   async createSubcategory(payload) {
     const res = await request('/subcategories', {
       method: 'POST',
-      body: buildSubcategoryPayload(payload),
+      body: buildSubcategoryFormData(payload),
     });
     if (!res?.data) throw new Error(res?.message || 'Failed to create subcategory');
     return normalizeSubcategory(res.data);
@@ -488,7 +490,7 @@ export const api = {
   async updateSubcategory(id, payload) {
     const res = await request(`/subcategories/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      body: buildSubcategoryPayload(payload),
+      body: buildSubcategoryFormData(payload),
     });
     if (!res?.data) throw new Error(res?.message || 'Failed to update subcategory');
     return normalizeSubcategory(res.data);

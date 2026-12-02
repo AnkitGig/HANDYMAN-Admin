@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LayoutGrid, CheckCircle2, Ban, Layers, Tag, Home, Plus } from 'lucide-react';
 import { ROUTES } from '../../constants/routes';
@@ -6,24 +5,7 @@ import { api } from '../../services/api';
 import { ListPage, RowActions } from '../../components/common/ListPage';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-
-const isImageUrl = (v) => typeof v === 'string' && /^(https?:\/\/|\/|data:image\/)/i.test(v);
-
-function Ico({ k, alt = '' }) {
-  const [imgErr, setImgErr] = useState(false);
-  if (isImageUrl(k) && !imgErr) {
-    return (
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
-        <img src={k} alt={alt} className="h-full w-full object-cover" onError={() => setImgErr(true)} />
-      </span>
-    );
-  }
-  return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand">
-      <Home size={20} />
-    </span>
-  );
-}
+import { ImageThumb } from '../../components/ui/ImageThumb';
 
 export default function Categories() {
   const navigate = useNavigate();
@@ -61,7 +43,7 @@ export default function Categories() {
           h: 'Category',
           r: (r) => (
             <span className="flex items-center gap-3">
-              <Ico k={r.icon} alt={r.name} />
+              <ImageThumb src={r.icon} alt={r.name} fallback={Home} iconSize={20} />
               <span className="font-semibold text-slate-900">{r.name}</span>
               {r.isPopular && (
                 <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">

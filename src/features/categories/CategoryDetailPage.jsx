@@ -10,6 +10,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ImageThumb } from '../../components/ui/ImageThumb';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Table } from '../../components/ui/Table';
 import AddSubcategoryModal from '../subcategories/AddSubcategoryModal';
@@ -55,7 +56,8 @@ export default function CategoryDetailPage() {
     {
       h: 'Subcategory',
       r: (r) => (
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-3">
+          <ImageThumb src={r.image} alt={r.name} fallback={Layers} />
           <span className="font-semibold text-slate-900">{r.name}</span>
           {r.isPopular && (
             <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">

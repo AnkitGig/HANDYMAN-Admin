@@ -5,6 +5,7 @@ import { api } from '../../services/api';
 import { ListPage, RowActions } from '../../components/common/ListPage';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { ImageThumb } from '../../components/ui/ImageThumb';
 
 export default function SubcategoriesPage() {
   const navigate = useNavigate();
@@ -44,7 +45,8 @@ export default function SubcategoriesPage() {
         {
           h: 'Subcategory',
           r: (r) => (
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-3">
+              <ImageThumb src={r.image} alt={r.name} fallback={Layers} />
               <span className="font-semibold text-slate-900">{r.name}</span>
               {r.isPopular && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Popular</span>}
             </span>
