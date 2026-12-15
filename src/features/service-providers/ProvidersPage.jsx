@@ -1,5 +1,4 @@
-import { Users, CheckCircle2, Clock, Ban, Star, MapPin, Layers, Tag, XCircle } from 'lucide-react';
-import { formatDate } from '../../utils/formatDate';
+import { Users, CheckCircle2, Clock, Ban, Star, MapPin, Layers, Tag } from 'lucide-react';
 import { ListPage, RowActions } from '../../components/common/ListPage';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
@@ -9,56 +8,52 @@ export default function Providers() {
   return (
     <ListPage
       title="Service Providers"
-      sub="Manage, verify, and monitor all plumbers, electricians, and technicians."
+      sub="Manage, verify, and monitor all service providers and technicians."
       noun="providers"
       file="providers"
       resource="providers"
       detailPath={ROUTES.PROVIDER_DETAIL}
-      searchPh="Search by technician name, profession, phone, or location..."
-      searchKeys={['name', 'profession', 'service', 'phone', 'location', 'id']}
-      tabs={['Active', 'Pending', 'Suspended', 'Rejected']}
+      searchPh="Search by provider name, profession, phone, or location..."
+      searchKeys={['name', 'profession', 'service', 'phone', 'location', 'id', 'verificationStatus']}
+      tabs={['Active', 'Pending', 'Draft', 'Rejected']}
       filters={[
         { key: 'service', label: 'All Categories', icon: Layers },
         { key: 'location', label: 'All Locations', icon: MapPin },
         { key: 'status', label: 'All Status', icon: Tag },
       ]}
-      add={{
-        label: 'Add Provider',
-        fields: [
-          ['name', 'Technician name'],
-          ['profession', 'Profession / Specialty (e.g. Senior Plumber)'],
-          ['service', 'Service category'],
-          ['phone', 'Phone number'],
-          ['location', 'Location'],
-        ],
-        make: (v) => ({
-          ...v,
-          id: 'SP-' + (1100 + Math.floor(Math.random() * 900)),
-          rating: 5.0,
-          reviews: 0,
-          joined: formatDate(new Date(), false),
-          status: 'Pending',
-          business: v.profession,
-        }),
-      }}
-      stats={() => [
-        { icon: Users, label: 'Total Technicians', value: '427', change: '+6.3%', tint: 'blue' },
-        { icon: CheckCircle2, label: 'Active', value: '384', change: '+8.9%', tint: 'green' },
-        { icon: Clock, label: 'Pending Approval', value: '28', change: '-12.5%', tint: 'purple' },
-        { icon: Ban, label: 'Suspended / Rejected', value: '15', change: '+7.1%', tint: 'red' },
+      stats={(rows) => [
+        { icon: Users, label: 'Total Providers', value: String(rows.length), change: '', tint: 'blue' },
+        { icon: CheckCircle2, label: 'Approved', value: String(rows.filter((r) => r.verificationStatus === 'APPROVED').length), change: '', tint: 'green' },
+        { icon: Clock, label: 'Pending Review', value: String(rows.filter((r) => r.verificationStatus === 'PENDING_REVIEW').length), change: '', tint: 'purple' },
+        { icon: Ban, label: 'Rejected / Draft', value: String(rows.filter((r) => r.verificationStatus === 'REJECTED' || r.verificationStatus === 'DRAFT').length), change: '', tint: 'red' },
       ]}
       columns={[
-        { h: '#', r: (r) => <b className="text-slate-800">{r.id}</b> },
+        {
+          h: '#',
+          r: (r) => {
+            const label = String(r.id || '');
+            const short = label.length > 12 ? `${label.slice(0, 6)}…${label.slice(-4)}` : label;
+            return <b className="font-mono text-xs text-slate-800" title={label}>{short}</b>;
+          },
+        },
         {
           h: 'Technician',
           r: (r) => (
             <span className="flex items-center gap-3">
               <Avatar name={r.name} size={40} />
               <span className="leading-tight">
-                <b className="block text-slate-900">{r.name}</b>
+                <span className="flex items-center gap-1.5">
+                  <b className="text-slate-900">{r.name}</b>
+                  {r.isOnline && (
+                    <span
+                      title="Online"
+                      className="h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-emerald-100"
+                    />
+                  )}
+                </span>
                 <span className="flex items-center gap-1 text-xs text-slate-500">
                   <Star size={12} className="fill-amber-400 text-amber-400" />
-                  {r.rating} ({r.reviews} jobs)
+                  {r.rating} ({r.reviews} reviews)
                 </span>
               </span>
             </span>
@@ -84,18 +79,32 @@ export default function Providers() {
           h: 'Location',
           r: (r) => (
             <span className="flex items-center gap-1.5 text-xs text-slate-600">
-              <MapPin size={13} className="text-slate-400" />
-              {r.location}
+              <MapPin size={13} className="text-slate-400 shrink-0" />
+              <span className="max-w-[140px] truncate" title={r.location}>{r.location}</span>
             </span>
           ),
         },
         {
           h: 'Status',
-          r: (r) => <Badge>{r.status}</Badge>,
+          r: (r) => (
+            <Badge
+              tone={
+                r.verificationStatus === 'APPROVED'
+                  ? 'green'
+                  : r.verificationStatus === 'PENDING_REVIEW'
+                  ? 'yellow'
+                  : r.verificationStatus === 'REJECTED'
+                  ? 'red'
+                  : 'gray'
+              }
+            >
+              {r.status}
+            </Badge>
+          ),
         },
         {
           h: 'Actions',
-          r: (r, c) => <RowActions r={r} ctx={c} />,
+          r: (r, c) => <RowActions r={r} ctx={c} edit={false} del={false} />,
         },
       ]}
     />

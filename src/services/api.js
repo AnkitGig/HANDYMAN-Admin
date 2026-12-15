@@ -671,7 +671,173 @@ export function normalizeAssignee(item, defaultType = 'provider') {
   };
 }
 
+const normalizeVerificationToUiStatus = (vs) => {
+  const upper = String(vs || '').toUpperCase();
+  if (upper === 'APPROVED') return 'Active';
+  if (upper === 'PENDING_REVIEW') return 'Pending';
+  if (upper === 'REJECTED') return 'Rejected';
+  if (upper === 'DRAFT') return 'Draft';
+  return vs || 'Pending';
+};
+
+const toDocItem = (id, type, category, url, status, extra = {}) => ({
+  id,
+  type,
+  category,
+  name: typeof url === 'string' ? url.split('/').pop().split('?')[0] || type : type,
+  url: typeof url === 'string' ? url : '',
+  size: '—',
+  uploadDate: extra.uploadDate || '—',
+  status,
+  issuer: extra.issuer || '—',
+  validUntil: extra.validUntil || '—',
+  fileType: typeof url === 'string' && /\.pdf(\?|$)/i.test(url) ? 'pdf' : 'image',
+  notes: extra.notes || '',
+});
+
+export function normalizeAdminProvider(p) {
+  const userObj =
+    (p.userId && typeof p.userId === 'object' ? p.userId : null) ||
+    (p.user && typeof p.user === 'object' ? p.user : null);
+
+  const recordId = toMongoId(p._id) || toMongoId(p.id) || '';
+  const userId = toMongoId(p.userId) || toMongoId(p.user) || '';
+  const id = recordId || userId;
+
+  const verificationStatus = String(p.verificationStatus || 'DRAFT').toUpperCase();
+  const status = normalizeVerificationToUiStatus(verificationStatus);
+
+  const name =
+    p.fullName ||
+    p.name ||
+    resolveEntityName(userObj, p.email || userObj?.email || 'Service Provider');
+
+  const categoryNames = Array.isArray(p.categoryIds)
+    ? p.categoryIds.map((c) => (typeof c === 'object' ? c?.name : c)).filter(Boolean)
+    : Array.isArray(p.categories)
+    ? p.categories.map((c) => (typeof c === 'object' ? c?.name : c)).filter(Boolean)
+    : [];
+
+  const service =
+    categoryNames[0] ||
+    p.service ||
+    (Array.isArray(p.specializations) && p.specializations[0]) ||
+    'General Service';
+
+  const profession =
+    (Array.isArray(p.specializations) && p.specializations[0]) ||
+    p.profession ||
+    p.trade ||
+    service;
+
+  const docStatus =
+    verificationStatus === 'APPROVED'
+      ? 'Verified'
+      : verificationStatus === 'REJECTED'
+      ? 'Rejected'
+      : 'Pending';
+
+  const docs = [];
+  const uploadDate = p.updatedAt ? formatDate(p.updatedAt, false) : p.createdAt ? formatDate(p.createdAt, false) : '—';
+  if (p.idFrontFile) {
+    docs.push(toDocItem('DOC-ID-FRONT', `${p.idType || 'ID'} (Front)`, 'Identity', p.idFrontFile, docStatus, { uploadDate, validUntil: p.idExpiryDate ? formatDate(p.idExpiryDate, false) : '—', notes: verificationStatus === 'REJECTED' ? p.rejectionReason || '' : '' }));
+  }
+  if (p.idBackFile) {
+    docs.push(toDocItem('DOC-ID-BACK', `${p.idType || 'ID'} (Back)`, 'Identity', p.idBackFile, docStatus, { uploadDate, validUntil: p.idExpiryDate ? formatDate(p.idExpiryDate, false) : '—' }));
+  }
+  if (Array.isArray(p.certificateFiles)) {
+    p.certificateFiles.forEach((url, idx) => {
+      if (url) {
+        docs.push(toDocItem(`DOC-CERT-${idx + 1}`, `Certificate #${idx + 1}`, 'Certification', url, docStatus, { uploadDate }));
+      }
+    });
+  }
+
+  const experience = Array.isArray(p.workExperience)
+    ? p.workExperience.map((e) => ({
+        role: e.role || e.title || e.position || profession,
+        company: e.company || e.employer || '—',
+        from: e.from || e.startYear || '',
+        to: e.to || e.endYear || 'Present',
+        description: e.description || '',
+        docUploaded: Boolean(e.docUrl || e.document),
+        docName: e.docName || '',
+      }))
+    : [];
+
+  const certificates = Array.isArray(p.certifications)
+    ? p.certifications.map((c) =>
+        typeof c === 'string'
+          ? { title: c, issuer: '—', year: '—', verified: verificationStatus === 'APPROVED', file: '' }
+          : {
+              title: c.title || c.name || 'Certificate',
+              issuer: c.issuer || '—',
+              year: c.year || '—',
+              verified: Boolean(c.verified ?? verificationStatus === 'APPROVED'),
+              file: c.file || c.url || '',
+            }
+      )
+    : [];
+
+  return {
+    ...p,
+    id,
+    recordId,
+    userId,
+    name,
+    fullName: name,
+    email: p.email || userObj?.email || '—',
+    phone: p.phone || userObj?.phone || p.mobile || '—',
+    profilePhoto: p.profilePhoto || userObj?.profilePhoto || userObj?.profileImage || '',
+    service,
+    profession,
+    business: profession,
+    categories: categoryNames,
+    location: formatLocation(p.location || p.address || p.city || userObj?.address),
+    bio: p.bio || userObj?.bio || '',
+    rating: Number(p.averageRating ?? p.rating ?? 0) || 0,
+    reviews: Number(p.totalReviews ?? p.reviewsCount ?? p.reviews ?? 0) || 0,
+    joined: p.createdAt ? formatDate(p.createdAt, false) : '—',
+    verificationStatus,
+    status,
+    isOnline: Boolean(p.isOnline),
+    completionPercent: Number(p.completionPercent ?? 0) || 0,
+    rejectionReason: p.rejectionReason || '',
+    documents: docs,
+    pendingDocsCount: docs.filter((d) => d.status === 'Pending').length,
+    rejectedDocsCount: docs.filter((d) => d.status === 'Rejected').length,
+    docVerificationStatus: docStatus,
+    experience,
+    certificates,
+  };
+}
+
 export const api = {
+  async getAdminProviders({ verificationStatus } = {}) {
+    const query = verificationStatus
+      ? `?verificationStatus=${encodeURIComponent(verificationStatus)}`
+      : '';
+    const res = await request(`/providers${query}`);
+    return extractList(res).map(normalizeAdminProvider);
+  },
+  async getAdminProvider(id) {
+    const res = await request(`/providers/${encodeURIComponent(id)}`);
+    const payload = res?.data?.provider || res?.data || res;
+    if (!payload) throw new Error(res?.message || 'Provider not found');
+    return normalizeAdminProvider(payload);
+  },
+  async verifyProvider(id, { verificationStatus, rejectionReason }) {
+    const body = { verificationStatus };
+    if (verificationStatus === 'REJECTED' && rejectionReason) {
+      body.rejectionReason = rejectionReason;
+    }
+    const res = await request(`/providers/${encodeURIComponent(id)}/verify`, {
+      method: 'PATCH',
+      body,
+    });
+    const payload = res?.data?.provider || res?.data;
+    return payload ? normalizeAdminProvider(payload) : res;
+  },
   async getAdminBookings({ scope = 'ALL', page = 1, limit = 20, bookingKind } = {}) {
     const params = new URLSearchParams({
       scope,
@@ -776,6 +942,7 @@ export const api = {
     if (resource === 'categories') return this.getCategories();
     if (resource === 'subcategories') return this.getSubcategories();
     if (resource === 'bookings') return this.getAdminBookings({ scope: 'ALL', page: 1, limit: 20 });
+    if (resource === 'providers') return this.getAdminProviders();
     if (USE_MOCK) { await wait(); return mock[resource].map((r) => ({ ...r })); }
     return request('/' + resource);
   },
