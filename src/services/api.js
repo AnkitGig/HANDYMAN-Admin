@@ -387,7 +387,10 @@ export async function request(path, { method = 'GET', body, headers } = {}) {
 
   if (!res.ok || apiFailed) {
     const message = data?.message || data?.error || `Request failed (${res.status})`;
-    throw new Error(Array.isArray(message) ? message.join(', ') : message);
+    const err = new Error(Array.isArray(message) ? message.join(', ') : message);
+    err.status = data?.statusCode || res.status;
+    err.data = data;
+    throw err;
   }
 
   return data;
@@ -457,7 +460,258 @@ export function buildCategoryFormData({ name, slug, description, skills, order =
   return fd;
 }
 
+const normalizeBookingStatus = (s) => {
+  if (!s) return 'Pending';
+  const upper = String(s).toUpperCase().replace(/\s+/g, '_');
+  const map = {
+    PENDING: 'Pending',
+    ASSIGNED: 'Scheduled',
+    ACCEPTED: 'Scheduled',
+    SCHEDULED: 'Scheduled',
+    ON_THE_WAY: 'In Progress',
+    DISPATCH: 'In Progress',
+    DISPATCHED: 'In Progress',
+    IN_PROGRESS: 'In Progress',
+    COMPLETED: 'Completed',
+    RESOLVED: 'Completed',
+    CANCELLED: 'Cancelled',
+    CANCELED: 'Cancelled',
+    REJECTED: 'Pending',
+    REFUNDED: 'Refunded',
+  };
+  return map[upper] || s;
+};
+
+const extractList = (res) => {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.data)) return res.data;
+  if (Array.isArray(res?.data?.items)) return res.data.items;
+  if (Array.isArray(res?.data?.bookings)) return res.data.bookings;
+  if (Array.isArray(res?.data?.companies)) return res.data.companies;
+  if (Array.isArray(res?.data?.providers)) return res.data.providers;
+  if (Array.isArray(res?.data?.data)) return res.data.data;
+  if (Array.isArray(res?.items)) return res.items;
+  if (Array.isArray(res?.bookings)) return res.bookings;
+  return [];
+};
+
+const resolveEntityName = (obj, fallback = '') => {
+  if (!obj) return fallback;
+  if (typeof obj === 'string') return obj;
+  return (
+    obj.companyName ||
+    obj.businessName ||
+    obj.fullName ||
+    obj.name ||
+    [obj.firstName, obj.lastName].filter(Boolean).join(' ') ||
+    obj.email ||
+    fallback
+  );
+};
+
+export function normalizeAdminBooking(b) {
+  const id = b.bookingId || b._id || b.id || '';
+  const bookingKind = String(b.bookingKind || b.kind || b.requestType || 'NORMAL').toUpperCase();
+  const customerObj = b.customer || b.customerId || b.user || b.userId || null;
+  const assignedObj =
+    b.assignedProvider ||
+    b.provider ||
+    b.providerId ||
+    b.assignedCompany ||
+    b.company ||
+    b.companyId ||
+    null;
+
+  const assignedId =
+    (typeof assignedObj === 'object' && assignedObj
+      ? assignedObj.userId || assignedObj._id || assignedObj.id
+      : typeof assignedObj === 'string'
+      ? assignedObj
+      : '') ||
+    b.assignedProviderId ||
+    b.assignedCompanyId ||
+    '';
+
+  const rawRole = String(
+    b.assigneeType ||
+      b.assignedToType ||
+      b.providerType ||
+      (typeof assignedObj === 'object' && assignedObj ? assignedObj.role || assignedObj.type : '') ||
+      (b.company || b.companyId || b.assignedCompany ? 'company' : '')
+  ).toLowerCase();
+
+  const providerName =
+    b.providerName ||
+    b.companyName ||
+    (typeof assignedObj === 'object' && assignedObj ? resolveEntityName(assignedObj, '') : '');
+
+  const isAssigned = Boolean(assignedId || providerName);
+  const assigneeType = isAssigned
+    ? rawRole.includes('company')
+      ? 'company'
+      : 'provider'
+    : '';
+
+  const serviceName =
+    b.serviceName ||
+    b.service?.name ||
+    b.subcategory?.name ||
+    b.subcategoryId?.name ||
+    b.category?.name ||
+    b.categoryId?.name ||
+    b.title ||
+    (bookingKind === 'EMERGENCY'
+      ? 'Emergency Request'
+      : bookingKind === 'CUSTOM'
+      ? 'Custom Request'
+      : 'General Service');
+
+  const rawAmount = b.finalAmount ?? b.estimatedAmount ?? b.amount ?? b.totalAmount ?? b.price ?? 0;
+  const rawDate = b.scheduledAt || b.bookingDate || b.preferredDate || b.createdAt || b.date;
+
+  return {
+    ...b,
+    id,
+    bookingId: id,
+    displayId: b.bookingCode || b.code || id,
+    bookingKind,
+    customer: resolveEntityName(customerObj, b.customerName || 'Customer'),
+    customerObj: typeof customerObj === 'object' ? customerObj : null,
+    service: serviceName,
+    provider: providerName || (assignedId ? 'Assigned' : ''),
+    providerId: assignedId,
+    assigneeType,
+    isAssigned,
+    date: rawDate ? formatDate(rawDate, true) : '—',
+    amount: Number(rawAmount) || 0,
+    status: normalizeBookingStatus(b.status),
+    rawStatus: b.status || '',
+  };
+}
+
+const toMongoId = (val) => {
+  if (!val) return '';
+  if (typeof val === 'string') return val;
+  if (typeof val === 'object') {
+    if (typeof val._id === 'string') return val._id;
+    if (typeof val.id === 'string') return val.id;
+    if (val.userId) return toMongoId(val.userId);
+  }
+  return '';
+};
+
+const formatLocation = (val) => {
+  if (!val) return '—';
+  if (typeof val === 'string') return val.trim() || '—';
+  if (typeof val === 'object') {
+    const parts = [
+      val.area,
+      val.city,
+      val.state,
+      val.country,
+    ].filter((p) => typeof p === 'string' && p.trim());
+    if (parts.length > 0) return parts.join(', ');
+    if (typeof val.addressLine === 'string' && val.addressLine.trim()) return val.addressLine;
+    if (typeof val.address === 'string' && val.address.trim()) return val.address;
+    if (typeof val.street === 'string' && val.street.trim()) return val.street;
+    if (typeof val.formattedAddress === 'string' && val.formattedAddress.trim()) return val.formattedAddress;
+  }
+  return '—';
+};
+
+export function normalizeAssignee(item, defaultType = 'provider') {
+  const userObj =
+    (item.userId && typeof item.userId === 'object' ? item.userId : null) ||
+    (item.user && typeof item.user === 'object' ? item.user : null);
+
+  // Extract string MongoDB ID (handles populated userId / user objects)
+  const userId = toMongoId(item.userId) || toMongoId(item.user) || '';
+  const recordId = toMongoId(item._id) || toMongoId(item.id) || '';
+  const id = userId || recordId;
+
+  const name = resolveEntityName(
+    item,
+    resolveEntityName(userObj, defaultType === 'company' ? 'Company' : 'Provider')
+  );
+  const service =
+    item.primaryService ||
+    item.service ||
+    item.categoryName ||
+    (Array.isArray(item.categories) && item.categories[0]?.name) ||
+    (Array.isArray(item.services) && (item.services[0]?.name || item.services[0])) ||
+    item.profession ||
+    '';
+
+  const servicesList = Array.isArray(item.services)
+    ? item.services.map((s) => (typeof s === 'string' ? s : s?.name || '')).filter(Boolean)
+    : Array.isArray(item.categories)
+    ? item.categories.map((c) => (typeof c === 'string' ? c : c?.name || '')).filter(Boolean)
+    : Array.isArray(item.skills)
+    ? item.skills.filter(Boolean)
+    : [];
+
+  return {
+    ...item,
+    id,
+    userId: id,
+    recordId,
+    name,
+    type: defaultType,
+    service,
+    services: servicesList,
+    profession: item.profession || item.trade || (defaultType === 'company' ? 'Service Company' : 'Service Provider'),
+    contactPerson: item.contactPerson || item.ownerName || userObj?.name || item.email || userObj?.email || '',
+    phone: item.phone || item.mobile || userObj?.phone || item.contactPhone || '—',
+    email: item.email || userObj?.email || '',
+    location: formatLocation(item.city || item.location || item.address || userObj?.address),
+    rating: Number(item.rating ?? item.avgRating ?? 0) || 0,
+    reviews: Number(item.reviewsCount ?? item.totalReviews ?? item.reviews ?? 0) || 0,
+    teamSize: Number(item.teamSize ?? item.staffCount ?? (Array.isArray(item.staff) ? item.staff.length : 0)) || 0,
+    verificationStatus: item.verificationStatus || 'APPROVED',
+  };
+}
+
 export const api = {
+  async getAdminBookings({ scope = 'ALL', page = 1, limit = 20, bookingKind } = {}) {
+    const params = new URLSearchParams({
+      scope,
+      page: String(page),
+      limit: String(limit),
+    });
+    if (bookingKind) params.set('bookingKind', bookingKind);
+    const res = await request(`/companies/bookings?${params.toString()}`);
+    return extractList(res).map(normalizeAdminBooking);
+  },
+  async getAdminBookingDetails({ bookingKind = 'NORMAL', bookingId }) {
+    const res = await request('/companies/bookings/details', {
+      method: 'POST',
+      body: { bookingKind: String(bookingKind || 'NORMAL').toUpperCase(), bookingId },
+    });
+    const payload = res?.data?.booking || res?.data || res;
+    if (!payload) throw new Error(res?.message || 'Booking details not found');
+    return normalizeAdminBooking(payload);
+  },
+  async getApprovedCompanies() {
+    const res = await request('/companies?verificationStatus=APPROVED');
+    return extractList(res).map((c) => normalizeAssignee(c, 'company'));
+  },
+  async getApprovedProviders() {
+    const res = await request('/providers?verificationStatus=APPROVED');
+    return extractList(res).map((p) => normalizeAssignee(p, 'provider'));
+  },
+  async assignBooking({ bookingKind = 'NORMAL', bookingId, providerId }) {
+    const cleanBookingId = toMongoId(bookingId);
+    const cleanProviderId = toMongoId(providerId);
+    const res = await request('/providers/bookings/assign', {
+      method: 'POST',
+      body: {
+        bookingKind: String(bookingKind || 'NORMAL').toUpperCase(),
+        bookingId: cleanBookingId,
+        providerId: cleanProviderId,
+      },
+    });
+    return res;
+  },
   async getCategories() {
     const res = await request('/categories');
     const items = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
@@ -521,6 +775,7 @@ export const api = {
   async list(resource) {
     if (resource === 'categories') return this.getCategories();
     if (resource === 'subcategories') return this.getSubcategories();
+    if (resource === 'bookings') return this.getAdminBookings({ scope: 'ALL', page: 1, limit: 20 });
     if (USE_MOCK) { await wait(); return mock[resource].map((r) => ({ ...r })); }
     return request('/' + resource);
   },

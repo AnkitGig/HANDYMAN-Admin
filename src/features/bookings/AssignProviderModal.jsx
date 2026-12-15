@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   X,
   Search,
@@ -10,12 +10,11 @@ import {
   UserCheck,
   Building2,
   Users,
+  Loader2,
+  Lock,
+  RefreshCw,
 } from 'lucide-react';
-import {
-  providers as allProviders,
-  companies as allCompanies,
-  assignBookingProvider,
-} from '../../services/api';
+import { api } from '../../services/api';
 
 function matchesService(item, bookingService) {
   if (!bookingService) return false;
@@ -27,10 +26,9 @@ function matchesService(item, bookingService) {
     : [];
 
   return (
-    primary.includes(bService) ||
-    bService.includes(primary) ||
-    prof.includes(bService) ||
-    extraServices.some((s) => s.includes(bService) || bService.includes(s))
+    (primary && (primary.includes(bService) || bService.includes(primary))) ||
+    (prof && prof.includes(bService)) ||
+    extraServices.some((s) => s && (s.includes(bService) || bService.includes(s)))
   );
 }
 
@@ -39,12 +37,57 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
 
   const [assigneeType, setAssigneeType] = useState(initialType); // 'provider' | 'company'
   const [search, setSearch] = useState('');
-  const [tab, setTab] = useState('recommended'); // 'recommended' | 'all'
+  const [tab, setTab] = useState('all'); // 'recommended' | 'all'
   const [selectedId, setSelectedId] = useState(null);
+
+  const [providers, setProviders] = useState([]);
+  const [companies, setCompanies] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
   const isCompany = assigneeType === 'company';
-  const sourceList = isCompany ? allCompanies : allProviders;
+  const isLocked = Boolean(booking?.isAssigned || booking?.provider);
+  const bookingKind = String(booking?.bookingKind || 'NORMAL').toUpperCase();
+  const bookingId = booking?.bookingId || booking?.id;
+
+  const loadApprovedLists = useCallback(async () => {
+    setLoading(true);
+    setFetchError('');
+    try {
+      const [provRes, compRes] = await Promise.allSettled([
+        api.getApprovedProviders(),
+        api.getApprovedCompanies(),
+      ]);
+
+      const nextProviders = provRes.status === 'fulfilled' ? provRes.value : [];
+      const nextCompanies = compRes.status === 'fulfilled' ? compRes.value : [];
+
+      setProviders(nextProviders);
+      setCompanies(nextCompanies);
+
+      if (provRes.status === 'rejected' && compRes.status === 'rejected') {
+        setFetchError(
+          provRes.reason?.message ||
+            compRes.reason?.message ||
+            'Failed to load approved companies and providers.'
+        );
+      }
+    } catch (err) {
+      setFetchError(err.message || 'Failed to load approved assignees.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadApprovedLists();
+  }, [loadApprovedLists]);
+
+  const sourceList = isCompany ? companies : providers;
 
   // Matching items for this booking's service category
   const matchingItems = useMemo(() => {
@@ -52,12 +95,19 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
     return sourceList.filter((item) => matchesService(item, booking.service));
   }, [sourceList, booking?.service]);
 
-  // Reset / default selection when toggle or booking changes
+  // Switch default tab to 'recommended' when matches exist, otherwise 'all'
+  useEffect(() => {
+    if (!loading && matchingItems.length > 0 && tab === 'all' && !search) {
+      // Keep user's explicit choice unless list just loaded
+    }
+  }, [loading, matchingItems.length, tab, search]);
+
+  // Default selection when toggle or list changes
   useEffect(() => {
     if (!booking) return;
 
-    if (booking.provider && booking.assigneeType === assigneeType) {
-      const found = sourceList.find((item) => item.name === booking.provider);
+    if (booking.providerId && booking.assigneeType === assigneeType) {
+      const found = sourceList.find((item) => item.id === booking.providerId);
       if (found) {
         setSelectedId(found.id);
         return;
@@ -71,7 +121,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
     } else {
       setSelectedId(null);
     }
-  }, [assigneeType, booking?.id, booking?.provider, booking?.assigneeType, sourceList, matchingItems]);
+  }, [assigneeType, booking?.id, booking?.providerId, booking?.assigneeType, sourceList, matchingItems]);
 
   // Filtered list based on active toggle, tab, and search query
   const filteredItems = useMemo(() => {
@@ -89,7 +139,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
           (item.service && item.service.toLowerCase().includes(q)) ||
           (Array.isArray(item.services) &&
             item.services.some((s) => s.toLowerCase().includes(q))) ||
-          item.location.toLowerCase().includes(q) ||
+          (item.location && item.location.toLowerCase().includes(q)) ||
           (item.phone && item.phone.toLowerCase().includes(q));
         if (!matches) return false;
       }
@@ -104,34 +154,46 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
     if (nextType === assigneeType) return;
     setAssigneeType(nextType);
     setSearch('');
-    setTab('recommended');
+    setActionError('');
+    setTab('all');
   };
 
-  const handleConfirmAssign = (itemToAssign) => {
+  const handleConfirmAssign = async (itemToAssign) => {
     const target = itemToAssign || sourceList.find((item) => item.id === selectedId);
-    if (!target) return;
+    if (!target || submitting) return;
 
-    assignBookingProvider(booking.id, target.name, assigneeType);
-    if (onAssign) {
-      onAssign(booking.id, target.name, assigneeType);
+    setSubmitting(true);
+    setActionError('');
+    setSuccessMsg('');
+
+    try {
+      await api.assignBooking({
+        bookingKind,
+        bookingId,
+        providerId: target.id,
+      });
+
+      const label = isCompany ? 'company' : 'service provider';
+      setSuccessMsg(`Assigned ${label} "${target.name}" to booking ${booking.displayId || bookingId}`);
+
+      if (onAssign) {
+        onAssign(booking.id, target.name, assigneeType, target.id);
+      }
+
+      setTimeout(() => {
+        onClose();
+      }, 650);
+    } catch (err) {
+      if (err.status === 409) {
+        setActionError(
+          'This booking is already assigned and locked (409 Conflict). It can only be re-assigned if the current assignee rejects it.'
+        );
+      } else {
+        setActionError(err.message || 'Failed to assign booking. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
     }
-
-    const label = isCompany ? 'company' : 'service provider';
-    setSuccessMsg(`Assigned ${label} "${target.name}" to booking ${booking.id}`);
-    setTimeout(() => {
-      onClose();
-    }, 600);
-  };
-
-  const handleUnassign = () => {
-    assignBookingProvider(booking.id, '', '');
-    if (onAssign) {
-      onAssign(booking.id, '', '');
-    }
-    setSuccessMsg(`Unassigned from booking ${booking.id}`);
-    setTimeout(() => {
-      onClose();
-    }, 600);
   };
 
   const selectedItem = sourceList.find((item) => item.id === selectedId);
@@ -150,7 +212,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white shrink-0">
           <div>
             <h3 className="text-base font-bold text-slate-900">
-              {isCompany ? 'Assign Company' : 'Assign Service Provider'}
+              {isCompany ? 'Assign Approved Company' : 'Assign Approved Provider'}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Choose whether to assign this booking to a service provider or a company
@@ -170,7 +232,10 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
         <div className="bg-slate-50/90 border-b border-slate-100 px-6 py-3 flex items-center justify-between gap-2 text-xs shrink-0">
           <div className="flex items-center gap-2 flex-wrap text-slate-600">
             <span className="font-bold text-slate-900 bg-white border border-slate-200/80 px-2 py-0.5 rounded-md">
-              {booking.id}
+              {booking.displayId || booking.id}
+            </span>
+            <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 uppercase">
+              {bookingKind}
             </span>
             <span>•</span>
             <span className="font-semibold text-slate-800">{booking.service}</span>
@@ -181,7 +246,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
           </div>
 
           <div className="shrink-0">
-            {booking.provider ? (
+            {isLocked ? (
               <span
                 className={`inline-flex items-center gap-1 font-semibold px-2.5 py-0.5 rounded-full text-[11px] border ${
                   currentIsCompany
@@ -189,8 +254,8 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
                     : 'text-emerald-700 bg-emerald-50 border-emerald-200/60'
                 }`}
               >
-                {currentIsCompany ? <Building2 size={11} /> : <Check size={12} />}
-                <span className="max-w-[140px] truncate">{booking.provider}</span>
+                <Lock size={10} />
+                <span className="max-w-[120px] truncate">{booking.provider || 'Assigned'}</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 font-semibold text-amber-700 bg-amber-50 border border-amber-200/60 px-2.5 py-0.5 rounded-full text-[11px]">
@@ -200,6 +265,18 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
             )}
           </div>
         </div>
+
+        {/* Locked notice banner */}
+        {isLocked && (
+          <div className="mx-6 mt-3 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800 shrink-0">
+            <Lock size={14} className="shrink-0 mt-0.5 text-amber-600" />
+            <span>
+              This booking is already assigned and <b>locked</b>. Re-assigning returns{' '}
+              <code className="font-mono font-semibold">409 Conflict</code> unless the current{' '}
+              {currentIsCompany ? 'company' : 'provider'} rejects it.
+            </span>
+          </div>
+        )}
 
         {/* ---------------- 3. CONTROLS: TOGGLE, SEARCH & TABS ---------------- */}
         <div className="px-6 pt-4 pb-2 space-y-3 shrink-0 bg-white">
@@ -251,8 +328,8 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
               className="w-full h-9 rounded-lg border border-slate-200 bg-white pl-8 pr-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#9c0409] focus:ring-1 focus:ring-[#9c0409] outline-none transition"
               placeholder={
                 isCompany
-                  ? `Search ${booking.service || ''} companies by name, contact, city...`
-                  : `Search ${booking.service || ''} service providers by name, city, phone...`
+                  ? `Search approved companies by name, contact, city...`
+                  : `Search approved providers by name, city, phone...`
               }
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -270,6 +347,25 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
 
           {/* Underline Style Segmented Tabs */}
           <div className="flex border-b border-slate-200 text-xs">
+            <button
+              type="button"
+              onClick={() => setTab('all')}
+              className={`pb-2.5 px-3 font-semibold transition-all border-b-2 -mb-px flex items-center gap-1.5 ${
+                tab === 'all'
+                  ? 'border-[#9c0409] text-[#9c0409]'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>{isCompany ? 'All Approved Companies' : 'All Approved Providers'}</span>
+              <span
+                className={`text-[11px] px-1.5 py-0.2 rounded-full ${
+                  tab === 'all' ? 'bg-brand-50 text-[#9c0409]' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {sourceList.length}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => setTab('recommended')}
@@ -290,25 +386,6 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
                 {matchingItems.length}
               </span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => setTab('all')}
-              className={`pb-2.5 px-3 font-semibold transition-all border-b-2 -mb-px flex items-center gap-1.5 ${
-                tab === 'all'
-                  ? 'border-[#9c0409] text-[#9c0409]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <span>{isCompany ? 'All Companies' : 'All Providers'}</span>
-              <span
-                className={`text-[11px] px-1.5 py-0.2 rounded-full ${
-                  tab === 'all' ? 'bg-brand-50 text-[#9c0409]' : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {sourceList.length}
-              </span>
-            </button>
           </div>
         </div>
 
@@ -321,14 +398,38 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
             </div>
           )}
 
-          {filteredItems.length === 0 ? (
+          {actionError && (
+            <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700 mb-2">
+              <AlertCircle size={15} className="text-red-500 shrink-0 mt-0.5" />
+              <span>{actionError}</span>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-12 text-slate-500">
+              <Loader2 size={22} className="animate-spin text-brand" />
+              <p className="mt-2 text-xs font-medium">Loading approved {isCompany ? 'companies' : 'providers'}...</p>
+            </div>
+          ) : fetchError ? (
+            <div className="rounded-xl border border-dashed border-red-200 p-8 text-center bg-red-50/40">
+              <AlertCircle size={24} className="mx-auto text-red-400" />
+              <p className="mt-2 text-xs font-semibold text-red-700">{fetchError}</p>
+              <button
+                type="button"
+                onClick={loadApprovedLists}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 transition"
+              >
+                <RefreshCw size={12} /> Retry
+              </button>
+            </div>
+          ) : filteredItems.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center bg-slate-50/50">
               <AlertCircle size={24} className="mx-auto text-slate-300" />
               <p className="mt-2 text-xs font-semibold text-slate-700">
-                {isCompany ? 'No companies found' : 'No service providers found'}
+                {isCompany ? 'No approved companies found' : 'No approved providers found'}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                Try a different search or switch to &quot;{isCompany ? 'All Companies' : 'All Providers'}&quot;.
+                Try a different search or switch to &quot;{isCompany ? 'All Approved Companies' : 'All Approved Providers'}&quot;.
               </p>
               {tab === 'recommended' && (
                 <button
@@ -336,12 +437,12 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
                   onClick={() => setTab('all')}
                   className="mt-2.5 text-xs font-semibold text-[#9c0409] hover:underline"
                 >
-                  View {isCompany ? 'All Companies' : 'All Providers'} →
+                  View {isCompany ? 'All Approved Companies' : 'All Approved Providers'} →
                 </button>
               )}
             </div>
           ) : (
-            filteredItems.map((item) => {
+            filteredItems.map((item, idx) => {
               const isSelected = selectedId === item.id;
               const initials = item.name
                 .split(' ')
@@ -352,7 +453,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
 
               return (
                 <div
-                  key={item.id}
+                  key={item.recordId || item.id || idx}
                   onClick={() => setSelectedId(item.id)}
                   className={`group flex items-center justify-between gap-3 rounded-xl border p-3 transition-all cursor-pointer ${
                     isSelected
@@ -389,7 +490,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
                         </p>
                         {isCompany ? (
                           <span className="inline-flex items-center gap-1 rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">
-                            <Users size={10} /> {item.teamSize} Staff
+                            <Users size={10} /> {item.teamSize > 0 ? `${item.teamSize} Staff` : 'Approved'}
                           </span>
                         ) : (
                           <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
@@ -399,18 +500,22 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
                       </div>
 
                       <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 flex-wrap">
-                        <span className="flex items-center gap-1 font-semibold text-amber-600">
-                          <Star size={11} className="fill-amber-400 text-amber-400" /> {item.rating}
-                          <span className="font-normal text-slate-400">({item.reviews})</span>
-                        </span>
-                        <span>•</span>
+                        {item.rating > 0 && (
+                          <>
+                            <span className="flex items-center gap-1 font-semibold text-amber-600">
+                              <Star size={11} className="fill-amber-400 text-amber-400" /> {item.rating}
+                              <span className="font-normal text-slate-400">({item.reviews})</span>
+                            </span>
+                            <span>•</span>
+                          </>
+                        )}
                         <span className="flex items-center gap-0.5 text-slate-600">
                           <MapPin size={11} className="text-slate-400" />{' '}
-                          {item.location.split(',')[0]}
+                          {String(item.location || '—').split(',')[0]}
                         </span>
                         <span>•</span>
-                        <span className="font-mono text-slate-500 text-[11px]">
-                          {isCompany ? item.contactPerson : item.phone}
+                        <span className="font-mono text-slate-500 text-[11px] truncate max-w-[160px]">
+                          {isCompany ? item.contactPerson || item.phone : item.phone}
                         </span>
                       </div>
                     </div>
@@ -421,13 +526,14 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
                     {isSelected ? (
                       <button
                         type="button"
+                        disabled={submitting || isLocked}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleConfirmAssign(item);
                         }}
-                        className="rounded-lg bg-brand-grad hover:bg-brand-dark text-white px-3 py-1.5 text-xs font-semibold transition shadow-2xs"
+                        className="rounded-lg bg-brand-grad hover:bg-brand-dark text-white px-3 py-1.5 text-xs font-semibold transition shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        Assign
+                        {submitting ? 'Assigning...' : 'Assign'}
                       </button>
                     ) : (
                       <span className="text-xs text-slate-400 group-hover:text-slate-600 font-medium px-2 py-1">
@@ -443,18 +549,14 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
 
         {/* ---------------- 5. CLEAN FOOTER ---------------- */}
         <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between shrink-0">
-          <div>
-            {booking.provider ? (
-              <button
-                type="button"
-                onClick={handleUnassign}
-                className="text-xs font-medium text-slate-500 hover:text-red-600 transition"
-              >
-                Unassign Current {currentIsCompany ? 'Company' : 'Provider'}
-              </button>
+          <div className="text-xs text-slate-500">
+            {isLocked ? (
+              <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                <Lock size={12} /> Locked once assigned
+              </span>
             ) : (
-              <span className="text-xs text-slate-500">
-                {filteredItems.length} {isCompany ? 'companies' : 'service providers'} available
+              <span>
+                {filteredItems.length} approved {isCompany ? 'companies' : 'providers'} available
               </span>
             )}
           </div>
@@ -471,10 +573,13 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
             <button
               type="button"
               onClick={() => handleConfirmAssign()}
-              disabled={!selectedItem}
-              className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-brand-grad hover:bg-brand-dark text-white shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed transition"
+              disabled={!selectedItem || submitting || isLocked}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-brand-grad hover:bg-brand-dark text-white shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
-              Assign {isCompany ? 'Company' : 'Provider'}
+              {submitting && <Loader2 size={13} className="animate-spin" />}
+              <span>
+                {submitting ? 'Assigning...' : `Assign ${isCompany ? 'Company' : 'Provider'}`}
+              </span>
             </button>
           </div>
         </div>
