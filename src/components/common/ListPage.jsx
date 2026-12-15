@@ -32,7 +32,7 @@ const csv = (rows, name) => {
 
 export function RowActions({ r, ctx, edit = true, del = true, extra }) {
   const navigate = useNavigate();
-  const b = 'text-slate-500 hover:text-slate-900';
+  const b = 'shrink-0 text-slate-500 hover:text-slate-900';
   const handleView = () => {
     if (ctx.detailPath) {
       navigate(ctx.detailPath.replace(':id', r.id));
@@ -48,11 +48,11 @@ export function RowActions({ r, ctx, edit = true, del = true, extra }) {
     }
   };
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
       {extra && extra(r, ctx)}
       <button className={b} aria-label="View" title="View details" onClick={handleView}><Eye size={16} /></button>
       {edit && <button className={b} aria-label="Edit" title="Edit" onClick={handleEdit}><Pencil size={15} /></button>}
-      {del && <button className="text-brand hover:text-brand-dark" aria-label="Delete" title="Delete"
+      {del && <button className="shrink-0 text-brand hover:text-brand-dark" aria-label="Delete" title="Delete"
         onClick={() => ctx.confirm('Delete this record?', () => ctx.remove(r.id))}><Trash2 size={15} /></button>}
     </div>
   );

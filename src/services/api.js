@@ -23,17 +23,37 @@ const email = (n) => n.toLowerCase().replace(' ', '.') + '@gmail.com';
 
 export const bookings = Array.from({ length: N }, (_, i) => ({
   id: 'BKG-' + (7843 - i), customer: P[i % 8][0], service: SERV[i % 8],
-  provider: '', // Provider initially unassigned; assigned later by admin
+  provider: '', // Initially unassigned; assigned later by super admin
+  assigneeType: '', // 'provider' | 'company' | ''
   date: dt(i), amount: AMT[i % 8], status: i % 11 === 10 ? 'Refunded' : BST[i % 8],
 }));
 
-export function assignBookingProvider(bookingId, providerName) {
+export function assignBookingProvider(bookingId, assigneeName, assigneeType = '') {
   const b = bookings.find((x) => x.id === bookingId);
   if (b) {
-    b.provider = providerName;
+    b.provider = assigneeName;
+    b.assigneeType = assigneeName ? (assigneeType || 'provider') : '';
   }
   return b;
 }
+
+export const COMPANIES_DATA = [
+  { id: 'CMP-2001', name: 'CoolCare HVAC Solutions', service: 'AC Repair', services: ['AC Repair', 'AC Service', 'Electrical Repair'], contactPerson: 'Rakesh Malhotra', phone: '+91 98260 55001', rating: 4.9, reviews: 312, location: 'Indore, MP', teamSize: 18, status: 'Active' },
+  { id: 'CMP-2002', name: 'QuickFix Home Services Pvt. Ltd.', service: 'Plumbing', services: ['Plumbing', 'Electrical Repair', 'AC Repair'], contactPerson: 'Anil Sharma', phone: '+91 98260 55002', rating: 4.8, reviews: 428, location: 'Indore, MP', teamSize: 25, status: 'Active' },
+  { id: 'CMP-2003', name: 'CleanHome Facility Care', service: 'Home Cleaning', services: ['Home Cleaning', 'Painting'], contactPerson: 'Meera Joshi', phone: '+91 98260 55003', rating: 4.9, reviews: 510, location: 'Bhopal, MP', teamSize: 32, status: 'Active' },
+  { id: 'CMP-2004', name: 'Spark Electricals & PowerCare', service: 'Electrical Repair', services: ['Electrical Repair', 'Appliance Repair'], contactPerson: 'Nitin Verma', phone: '+91 98260 55004', rating: 4.7, reviews: 245, location: 'Indore, MP', teamSize: 14, status: 'Active' },
+  { id: 'CMP-2005', name: 'FixIt Pro Appliances', service: 'Appliance Repair', services: ['Appliance Repair', 'AC Repair', 'AC Service'], contactPerson: 'Sandeep Patel', phone: '+91 98260 55005', rating: 4.8, reviews: 289, location: 'Ujjain, MP', teamSize: 16, status: 'Active' },
+  { id: 'CMP-2006', name: 'BuildRight Interiors & Woodwork', service: 'Carpentry', services: ['Carpentry', 'Painting'], contactPerson: 'Harsh Tiwari', phone: '+91 98260 55006', rating: 4.7, reviews: 198, location: 'Dewas, MP', teamSize: 12, status: 'Active' },
+  { id: 'CMP-2007', name: 'Apex Facility Solutions & MEP', service: 'Plumbing', services: ['Plumbing', 'AC Repair', 'Electrical Repair', 'Home Cleaning'], contactPerson: 'Vikash Gupta', phone: '+91 98260 55007', rating: 4.9, reviews: 620, location: 'Indore, MP', teamSize: 40, status: 'Active' },
+  { id: 'CMP-2008', name: 'ShineOn Auto & Car Care', service: 'Car Wash', services: ['Car Wash', 'Home Cleaning'], contactPerson: 'Rohit Yadav', phone: '+91 98260 55008', rating: 4.8, reviews: 176, location: 'Bhopal, MP', teamSize: 10, status: 'Active' },
+  { id: 'CMP-2009', name: 'ColorCraft Painters & Decor', service: 'Painting', services: ['Painting', 'Carpentry'], contactPerson: 'Pawan Jain', phone: '+91 98260 55009', rating: 4.6, reviews: 142, location: 'Indore, MP', teamSize: 15, status: 'Active' },
+];
+
+export const companies = COMPANIES_DATA.map((c, i) => ({
+  ...c,
+  joined: day(i * 3 + 1),
+  email: c.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) + '@company.com',
+}));
 
 export const customers = Array.from({ length: 32 }, (_, i) => {
   const [name, location] = P[i % 8];
@@ -336,7 +356,7 @@ export const statusSplit = [
 ];
 export const topCats = [['Home Cleaning', 28], ['AC Repair & Service', 22], ['Plumbing', 15], ['Electrical', 12], ['Appliance Repair', 8]];
 
-export const mock = { bookings, customers, providers, categories, payments, reviews, tickets, trend, statusSplit, topCats };
+export const mock = { bookings, customers, providers, companies, categories, payments, reviews, tickets, trend, statusSplit, topCats };
 
 // ---------------- API client ----------------
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://node.aitechnotech.in/handyman/api/v1').replace(/\/+$/, '');

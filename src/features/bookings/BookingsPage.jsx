@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, CheckCircle2, Clock, XCircle, Layers, MapPin, Tag, UserCheck } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, XCircle, Layers, MapPin, Tag, UserCheck, Building2 } from 'lucide-react';
 import { ListPage, RowActions } from '../../components/common/ListPage';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
@@ -30,22 +30,44 @@ export default function Bookings() {
         { h: 'Customer', r: (r) => <span className="flex items-center gap-3"><Avatar name={r.customer} />{r.customer}</span> },
         { h: 'Service', r: (r) => <span className="font-semibold text-slate-800">{r.service}</span> },
         {
-          h: 'Provider',
+          h: 'Assigned To',
           r: (r, c) => (
             <div className="flex items-center gap-2">
               {r.provider ? (
                 <>
-                  <span className="font-semibold text-slate-800">{r.provider}</span>
+                  <span className="flex flex-col leading-tight min-w-0">
+                    <span
+                      className="max-w-[140px] truncate font-semibold text-slate-800"
+                      title={r.provider}
+                    >
+                      {r.provider}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-semibold mt-0.5 ${
+                        r.assigneeType === 'company' ? 'text-indigo-600' : 'text-emerald-600'
+                      }`}
+                    >
+                      {r.assigneeType === 'company' ? (
+                        <>
+                          <Building2 size={10} className="shrink-0" /> Company
+                        </>
+                      ) : (
+                        <>
+                          <UserCheck size={10} className="shrink-0" /> Service Provider
+                        </>
+                      )}
+                    </span>
+                  </span>
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setAssigningBooking({ booking: r, ctx: c });
                     }}
-                    title="Change service provider"
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600 hover:border-brand-200 hover:bg-brand-50 hover:text-brand transition shadow-2xs"
+                    title="Change assignment"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600 hover:border-brand-200 hover:bg-brand-50 hover:text-brand transition shadow-2xs"
                   >
-                    <UserCheck size={11} className="text-brand" />
+                    <UserCheck size={11} className="shrink-0 text-brand" />
                     <span>Change</span>
                   </button>
                 </>
@@ -60,7 +82,7 @@ export default function Bookings() {
                       e.stopPropagation();
                       setAssigningBooking({ booking: r, ctx: c });
                     }}
-                    title="Assign service provider"
+                    title="Assign to service provider or company"
                     className="inline-flex items-center gap-1 rounded-md bg-brand text-white px-2 py-0.5 text-[11px] font-bold hover:bg-brand-dark transition shadow-2xs"
                   >
                     <UserCheck size={11} />
@@ -84,8 +106,8 @@ export default function Bookings() {
                 <button
                   type="button"
                   onClick={() => setAssigningBooking({ booking: row, ctx: context })}
-                  title={row.provider ? 'Change Provider' : 'Assign Provider'}
-                  className="text-slate-500 hover:text-brand transition"
+                  title={row.provider ? 'Change Assignment' : 'Assign Provider / Company'}
+                  className="shrink-0 text-slate-500 hover:text-brand transition"
                 >
                   <UserCheck size={16} />
                 </button>
@@ -99,8 +121,8 @@ export default function Bookings() {
         <AssignProviderModal
           booking={assigningBooking.booking}
           onClose={() => setAssigningBooking(null)}
-          onAssign={(bookingId, providerName) => {
-            assigningBooking.ctx.update(bookingId, { provider: providerName });
+          onAssign={(bookingId, assigneeName, assigneeType) => {
+            assigningBooking.ctx.update(bookingId, { provider: assigneeName, assigneeType });
             setAssigningBooking(null);
           }}
         />

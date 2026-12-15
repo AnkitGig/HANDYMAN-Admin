@@ -92,12 +92,31 @@ export default function BookingDetailPage() {
   const bookingInfo = [
     { icon: Wrench, label: 'Service Booked', value: booking.service },
     {
-      icon: Building2,
-      label: 'Service Provider',
+      icon: booking.assigneeType === 'company' ? Building2 : UserCheck,
+      label: booking.provider
+        ? booking.assigneeType === 'company'
+          ? 'Assigned Company'
+          : 'Assigned Service Provider'
+        : 'Assigned To',
       value: (
         <div className="flex items-center justify-between gap-2 mt-0.5">
           <span className="font-bold text-slate-800">
-            {booking.provider || <span className="text-amber-600 font-semibold italic text-xs">Unassigned</span>}
+            {booking.provider ? (
+              <span className="inline-flex items-center gap-1.5 flex-wrap">
+                <span>{booking.provider}</span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                    booking.assigneeType === 'company'
+                      ? 'bg-indigo-50 text-indigo-700'
+                      : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  {booking.assigneeType === 'company' ? 'Company' : 'Provider'}
+                </span>
+              </span>
+            ) : (
+              <span className="text-amber-600 font-semibold italic text-xs">Unassigned</span>
+            )}
           </span>
           <button
             type="button"
@@ -195,7 +214,7 @@ export default function BookingDetailPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/80 px-3 py-1.5 text-xs font-bold text-brand hover:bg-brand-100 transition shadow-2xs"
             >
               <UserCheck size={14} />
-              <span>{booking.provider ? 'Change Provider' : 'Assign Provider'}</span>
+              <span>{booking.provider ? 'Change Assignment' : 'Assign Booking'}</span>
             </button>
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-slate-500">Update Status:</span>
@@ -405,9 +424,11 @@ export default function BookingDetailPage() {
         <AssignProviderModal
           booking={booking}
           onClose={() => setAssignModalOpen(false)}
-          onAssign={(bookingId, newProvider) => {
+          onAssign={(bookingId, newAssignee, assigneeType) => {
             setBookingList((prev) =>
-              prev.map((b) => (b.id === bookingId ? { ...b, provider: newProvider } : b))
+              prev.map((b) =>
+                b.id === bookingId ? { ...b, provider: newAssignee, assigneeType } : b
+              )
             );
           }}
         />
