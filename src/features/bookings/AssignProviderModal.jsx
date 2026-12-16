@@ -356,7 +356,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              <span>{isCompany ? 'All Approved Companies' : 'All Approved Providers'}</span>
+              <span>{isCompany ? 'All Approved Companies' : 'Online Approved Providers'}</span>
               <span
                 className={`text-[11px] px-1.5 py-0.2 rounded-full ${
                   tab === 'all' ? 'bg-brand-50 text-[#9c0409]' : 'bg-slate-100 text-slate-600'
@@ -426,7 +426,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
             <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center bg-slate-50/50">
               <AlertCircle size={24} className="mx-auto text-slate-300" />
               <p className="mt-2 text-xs font-semibold text-slate-700">
-                {isCompany ? 'No approved companies found' : 'No approved providers found'}
+                {isCompany ? 'No approved companies found' : 'No online approved providers found'}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
                 Try a different search or switch to &quot;{isCompany ? 'All Approved Companies' : 'All Approved Providers'}&quot;.
@@ -485,8 +485,14 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
 
                     <div className="min-w-0 leading-tight">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-[#9c0409] transition-colors">
-                          {item.name}
+                        <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-[#9c0409] transition-colors flex items-center gap-1.5">
+                          <span className="truncate">{item.name}</span>
+                          {!isCompany && item.isOnline && (
+                            <span
+                              title="Online"
+                              className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 ring-2 ring-emerald-100"
+                            />
+                          )}
                         </p>
                         {isCompany ? (
                           <span className="inline-flex items-center gap-1 rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">
@@ -556,7 +562,7 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
               </span>
             ) : (
               <span>
-                {filteredItems.length} approved {isCompany ? 'companies' : 'providers'} available
+                {filteredItems.length} {isCompany ? 'approved companies' : 'online approved providers'} available
               </span>
             )}
           </div>

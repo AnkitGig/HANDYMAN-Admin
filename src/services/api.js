@@ -813,10 +813,11 @@ export function normalizeAdminProvider(p) {
 }
 
 export const api = {
-  async getAdminProviders({ verificationStatus } = {}) {
-    const query = verificationStatus
-      ? `?verificationStatus=${encodeURIComponent(verificationStatus)}`
-      : '';
+  async getAdminProviders({ verificationStatus, isOnline } = {}) {
+    const params = new URLSearchParams();
+    if (verificationStatus) params.set('verificationStatus', verificationStatus);
+    if (typeof isOnline === 'boolean') params.set('isOnline', String(isOnline));
+    const query = params.toString() ? `?${params.toString()}` : '';
     const res = await request(`/providers${query}`);
     return extractList(res).map(normalizeAdminProvider);
   },
@@ -861,8 +862,10 @@ export const api = {
     const res = await request('/companies?verificationStatus=APPROVED');
     return extractList(res).map((c) => normalizeAssignee(c, 'company'));
   },
-  async getApprovedProviders() {
-    const res = await request('/providers?verificationStatus=APPROVED');
+  async getApprovedProviders({ isOnline = true } = {}) {
+    const params = new URLSearchParams({ verificationStatus: 'APPROVED' });
+    if (typeof isOnline === 'boolean') params.set('isOnline', String(isOnline));
+    const res = await request(`/providers?${params.toString()}`);
     return extractList(res).map((p) => normalizeAssignee(p, 'provider'));
   },
   async assignBooking({ bookingKind = 'NORMAL', bookingId, providerId }) {
