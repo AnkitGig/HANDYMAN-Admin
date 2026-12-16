@@ -1,23 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
-  Calendar,
-  MapPin,
-  Phone,
-  Mail,
-  Wrench,
-  Building2,
-  UserCheck,
-  Lock,
-  Loader2,
-  AlertCircle,
-  FileText,
+  ArrowLeft, Calendar, MapPin, Phone, Mail, Wrench, Building2,
+  UserCheck, Lock, Loader2, AlertCircle, ExternalLink,
 } from 'lucide-react';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { api } from '../../services/api';
@@ -34,6 +25,7 @@ export default function BookingDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -86,55 +78,24 @@ export default function BookingDetailPage() {
     booking.location ||
     customerObj.address ||
     '—';
+  const photos = booking.photos || [];
+  const notes = booking.workDetails || booking.description || booking.notes;
+  const amountText = booking.amount > 0 ? formatCurrency(booking.amount) : 'To be assessed';
 
-  const bookingInfo = [
-    { icon: Wrench, label: 'Service Booked', value: booking.service },
+  const details = [
     {
-      icon: isCompany ? Building2 : UserCheck,
-      label: isLocked
-        ? isCompany
-          ? 'Assigned Company'
-          : 'Assigned Service Provider'
-        : 'Assigned To',
-      value: (
-        <div className="flex items-center justify-between gap-2 mt-0.5 flex-wrap">
-          <span className="font-bold text-slate-800">
-            {isLocked ? (
-              <span className="inline-flex items-center gap-1.5 flex-wrap">
-                <span>{booking.provider || 'Assigned'}</span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                    isCompany
-                      ? 'bg-indigo-50 text-indigo-700'
-                      : 'bg-emerald-50 text-emerald-700'
-                  }`}
-                >
-                  {isCompany ? 'Company' : 'Provider'}
-                </span>
-              </span>
-            ) : (
-              <span className="text-amber-600 font-semibold italic text-xs">Unassigned</span>
-            )}
-          </span>
-          {isLocked ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-              <Lock size={11} /> Locked
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAssignModalOpen(true)}
-              className="inline-flex items-center gap-1 rounded-md border border-brand-200 bg-brand-50/80 px-2 py-0.5 text-xs font-bold text-brand hover:bg-brand-100 transition shadow-2xs"
-            >
-              <UserCheck size={12} />
-              <span>Assign</span>
-            </button>
-          )}
-        </div>
-      ),
+      icon: Wrench,
+      label: 'Service',
+      value: booking.service,
+      sub: [booking.categoryName, booking.serviceType].filter(Boolean).join(', '),
     },
-    { icon: Calendar, label: 'Booking Date & Time', value: booking.date },
-    { icon: MapPin, label: 'Service Location', value: addressText },
+    {
+      icon: Calendar,
+      label: 'Scheduled for',
+      value: booking.date,
+      sub: booking.createdText && `Submitted ${booking.createdText}`,
+    },
+    { icon: MapPin, label: 'Service location', value: addressText, wide: true },
   ];
 
   return (
@@ -151,120 +112,137 @@ export default function BookingDetailPage() {
         </button>
       </PageHeader>
 
-      {/* 1. BOOKING DETAILS CARD */}
-      <Card className="p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h2 className="text-lg font-extrabold text-slate-900">Booking Details</h2>
-            <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-bold font-mono text-slate-700">
-              {booking.displayId || booking.id}
-            </span>
-            <span className="rounded-md bg-purple-50 px-2 py-0.5 text-[11px] font-bold text-purple-700 uppercase">
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        {/* Left: booking ka kaam */}
+        <Card className="p-6 lg:col-span-2">
+          <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 pb-4">
+            <h2 className="mr-auto text-lg font-bold text-slate-900">Booking details</h2>
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
               {booking.bookingKind}
             </span>
             <Badge>{booking.status}</Badge>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {isLocked ? (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">
-                <Lock size={13} />
-                <span>Assignment Locked</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAssignModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-grad px-3.5 py-1.5 text-xs font-bold text-white hover:bg-brand-dark transition shadow-2xs"
-              >
-                <UserCheck size={14} />
-                <span>Assign Booking</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-12 items-start">
-          <div className="lg:col-span-8 grid gap-3 sm:grid-cols-2">
-            {bookingInfo.map(({ icon: Icon, label, value }) => (
-              <div
-                key={label}
-                className="flex items-start gap-3.5 rounded-xl border border-slate-100 bg-slate-50/70 p-4"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-xs text-slate-600">
-                  <Icon size={18} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-slate-400">{label}</p>
-                  <div className="mt-1 text-sm font-bold text-slate-800">{value}</div>
+          <dl className="grid gap-x-8 gap-y-6 py-5 sm:grid-cols-2">
+            {details.map(({ icon: Icon, label, value, sub, wide }) => (
+              <div key={label} className={`flex gap-3 ${wide ? 'sm:col-span-2' : ''}`}>
+                <Icon size={18} className="mt-0.5 shrink-0 text-slate-400" />
+                <div className="min-w-0">
+                  <dt className="text-xs text-slate-500">{label}</dt>
+                  <dd className="mt-1 break-words text-sm font-semibold text-slate-900">{value || '—'}</dd>
+                  {sub && <dd className="mt-0.5 text-xs capitalize text-slate-500">{sub}</dd>}
                 </div>
               </div>
             ))}
-          </div>
+          </dl>
 
-          <div className="lg:col-span-4 rounded-xl border border-slate-100 bg-slate-50/80 p-4 space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Payment Summary
-            </h3>
-            <div className="flex justify-between text-sm text-slate-600">
-              <span>Service Amount</span>
-              <span className="font-semibold text-slate-800">{formatCurrency(booking.amount)}</span>
+          {notes && (
+            <div className="border-t border-slate-100 py-5">
+              <h3 className="text-sm font-bold text-slate-900">Work details</h3>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{notes}</p>
             </div>
-            {booking.rawStatus && (
-              <div className="flex justify-between text-sm text-slate-600">
-                <span>Raw Status</span>
-                <span className="font-mono text-xs font-semibold text-slate-700">
-                  {booking.rawStatus}
+          )}
+
+          {photos.length > 0 && (
+            <div className="border-t border-slate-100 pt-5">
+              <h3 className="mb-3 text-sm font-bold text-slate-900">Photos ({photos.length})</h3>
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                {photos.map((url, idx) => (
+                  <button
+                    key={url}
+                    type="button"
+                    onClick={() => setPreviewPhoto(url)}
+                    className="aspect-square overflow-hidden rounded-lg border border-slate-200 hover:border-brand"
+                  >
+                    <img src={url} alt={`Booking photo ${idx + 1}`} className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+
+        {/* Right: assignment, customer, payment */}
+        <div className="space-y-6">
+          <Card className="p-5">
+            <h2 className="text-sm font-bold text-slate-900">Assignment</h2>
+            {isLocked ? (
+              <div className="mt-3 flex items-center gap-3">
+                {isCompany ? (
+                  <Building2 size={20} className="text-slate-400" />
+                ) : (
+                  <UserCheck size={20} className="text-slate-400" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-900">{booking.provider || 'Assigned'}</p>
+                  <p className="text-xs text-slate-500">{isCompany ? 'Company' : 'Service provider'}</p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                  <Lock size={12} /> Locked
                 </span>
               </div>
+            ) : (
+              <>
+                <p className="mt-2 text-sm text-amber-600">No one is assigned yet.</p>
+                <button
+                  type="button"
+                  onClick={() => setAssignModalOpen(true)}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-grad px-4 py-2.5 text-sm font-bold text-white"
+                >
+                  <UserCheck size={16} /> Assign booking
+                </button>
+              </>
             )}
-            <div className="flex justify-between border-t border-slate-200/80 pt-2.5 text-base font-extrabold text-slate-900">
-              <span>Total Amount</span>
-              <span className="text-brand">{formatCurrency(booking.amount)}</span>
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="text-sm font-bold text-slate-900">Customer</h2>
+            <div className="mt-3 flex items-center gap-3">
+              {customerObj.profileImage ? (
+                <img
+                  src={customerObj.profileImage}
+                  alt={booking.customer}
+                  className="h-11 w-11 shrink-0 rounded-full object-cover"
+                />
+              ) : (
+                <Avatar name={booking.customer} size={44} />
+              )}
+              <p className="min-w-0 text-sm font-semibold text-slate-900">{booking.customer}</p>
             </div>
-          </div>
-        </div>
-
-        {(booking.description || booking.notes || booking.workDetails) && (
-          <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
-            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
-              <FileText size={13} /> Request Notes / Work Details
-            </p>
-            <p className="mt-1.5 text-sm text-slate-700 whitespace-pre-wrap">
-              {booking.workDetails || booking.description || booking.notes}
-            </p>
-          </div>
-        )}
-      </Card>
-
-      {/* 2. CUSTOMER DETAILS CARD */}
-      <Card className="p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-5">
-          <h2 className="text-lg font-extrabold text-slate-900">Customer Details</h2>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4">
-          <Avatar name={booking.customer} size={56} />
-          <div>
-            <h3 className="text-lg font-bold text-slate-900">{booking.customer}</h3>
-            <div className="mt-1.5 flex flex-wrap gap-4 text-sm text-slate-600">
+            <div className="mt-3 space-y-2 text-sm text-slate-600">
               {customerObj.phone && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Phone size={15} className="text-slate-400" /> {customerObj.phone}
-                </span>
+                <a href={`tel:${customerObj.phone}`} className="flex items-center gap-2 hover:text-brand">
+                  <Phone size={15} className="shrink-0 text-slate-400" /> {customerObj.phone}
+                </a>
               )}
               {customerObj.email && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Mail size={15} className="text-slate-400" /> {customerObj.email}
-                </span>
+                <a href={`mailto:${customerObj.email}`} className="flex items-center gap-2 break-all hover:text-brand">
+                  <Mail size={15} className="shrink-0 text-slate-400" /> {customerObj.email}
+                </a>
               )}
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin size={15} className="text-slate-400" /> {addressText}
-              </span>
             </div>
-          </div>
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="text-sm font-bold text-slate-900">Payment</h2>
+            <div className="mt-3 flex items-baseline justify-between gap-3">
+              <span className="text-sm text-slate-600">Total amount</span>
+              <span className="text-xl font-extrabold text-brand">{amountText}</span>
+            </div>
+            {booking.rawStatus && (
+              <div className="mt-2 flex justify-between text-xs text-slate-500">
+                <span>Raw status</span>
+                <span>{booking.rawStatus}</span>
+              </div>
+            )}
+            {booking.pricingNote && (
+              <p className="mt-3 border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-500">
+                {booking.pricingNote}
+              </p>
+            )}
+          </Card>
         </div>
-      </Card>
+      </div>
 
       {assignModalOpen && (
         <AssignProviderModal
@@ -280,6 +258,28 @@ export default function BookingDetailPage() {
             }));
           }}
         />
+      )}
+
+      {previewPhoto && (
+        <Modal title="Booking Photo" onClose={() => setPreviewPhoto('')}>
+          <div className="space-y-3">
+            <img
+              src={previewPhoto}
+              alt="Booking attachment"
+              className="max-h-[70vh] w-full rounded-xl object-contain bg-slate-50 border border-slate-200"
+            />
+            <div className="flex justify-end">
+              <a
+                href={previewPhoto}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
+              >
+                Open full image <ExternalLink size={13} />
+              </a>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

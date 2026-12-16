@@ -509,6 +509,28 @@ const resolveEntityName = (obj, fallback = '') => {
   );
 };
 
+const formatBookingAddress = (addr) => {
+  if (!addr) return '—';
+  if (typeof addr === 'string') return addr.trim() || '—';
+  if (typeof addr === 'object') {
+    const parts = [
+      addr.unitNumber ? `Unit ${addr.unitNumber}` : '',
+      addr.buildingNo ? `Bldg ${addr.buildingNo}` : '',
+      addr.street || '',
+      addr.zone ? `Zone ${addr.zone}` : '',
+      addr.area || '',
+      addr.city || '',
+      addr.country || '',
+    ].filter((p) => typeof p === 'string' && p.trim());
+    let base = parts.join(', ');
+    if (addr.landmark) base += base ? ` (Landmark: ${addr.landmark})` : `Landmark: ${addr.landmark}`;
+    if (addr.addressType) base += base ? ` • ${addr.addressType}` : addr.addressType;
+    if (base) return base;
+    return formatLocation(addr);
+  }
+  return '—';
+};
+
 export function normalizeAdminBooking(b) {
   const id = b.bookingId || b._id || b.id || '';
   const bookingKind = String(b.bookingKind || b.kind || b.requestType || 'NORMAL').toUpperCase();
@@ -552,13 +574,14 @@ export function normalizeAdminBooking(b) {
       : 'provider'
     : '';
 
+  const categoryName = b.category?.name || b.categoryId?.name || '';
+  const subcategoryName = b.subcategory?.name || b.subcategoryId?.name || '';
+
   const serviceName =
     b.serviceName ||
     b.service?.name ||
-    b.subcategory?.name ||
-    b.subcategoryId?.name ||
-    b.category?.name ||
-    b.categoryId?.name ||
+    subcategoryName ||
+    categoryName ||
     b.title ||
     (bookingKind === 'EMERGENCY'
       ? 'Emergency Request'
@@ -567,22 +590,35 @@ export function normalizeAdminBooking(b) {
       : 'General Service');
 
   const rawAmount = b.finalAmount ?? b.estimatedAmount ?? b.amount ?? b.totalAmount ?? b.price ?? 0;
+  const scheduledText = b.scheduledDate
+    ? `${formatDate(b.scheduledDate, false)}${b.scheduledTime ? `, ${b.scheduledTime}` : ''}`
+    : '';
   const rawDate = b.scheduledAt || b.bookingDate || b.preferredDate || b.createdAt || b.date;
+  const addressText = formatBookingAddress(b.addressSnapshot || b.addressId || b.serviceAddress || b.address || b.location);
 
   return {
     ...b,
     id,
     bookingId: id,
-    displayId: b.bookingCode || b.code || id,
+    displayId: b.bookingNumber || b.referenceNumber || b.bookingCode || b.code || id,
     bookingKind,
     customer: resolveEntityName(customerObj, b.customerName || 'Customer'),
     customerObj: typeof customerObj === 'object' ? customerObj : null,
+    categoryName,
+    subcategoryName,
     service: serviceName,
+    serviceType: b.type || '',
     provider: providerName || (assignedId ? 'Assigned' : ''),
     providerId: assignedId,
     assigneeType,
     isAssigned,
-    date: rawDate ? formatDate(rawDate, true) : '—',
+    scheduledText,
+    date: scheduledText || (rawDate ? formatDate(rawDate, true) : '—'),
+    createdText: b.createdAt ? formatDate(b.createdAt, true) : '',
+    serviceAddress: addressText,
+    photos: Array.isArray(b.photos) ? b.photos.filter(Boolean) : [],
+    pricingNote: b.pricingNote || '',
+    rejectionHistory: Array.isArray(b.rejectionHistory) ? b.rejectionHistory : [],
     amount: Number(rawAmount) || 0,
     status: normalizeBookingStatus(b.status),
     rawStatus: b.status || '',
