@@ -75,6 +75,9 @@ export default function Bookings() {
           h: 'Assigned To',
           r: (r, c) => {
             if (!(r.isAssigned || r.provider)) {
+              if (r.status === 'Cancelled' || r.status === 'Completed' || r.status === 'Refunded') {
+                return <span className="text-xs font-medium text-slate-400">—</span>;
+              }
               return (
                 <button
                   type="button"

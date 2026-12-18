@@ -181,6 +181,10 @@ export default function BookingDetailPage() {
                   <Lock size={12} /> Locked
                 </span>
               </div>
+            ) : booking.status === 'Cancelled' || booking.status === 'Completed' || booking.status === 'Refunded' ? (
+              <p className="mt-2 text-sm text-slate-500">
+                Booking is {booking.status.toLowerCase()} — assignment unavailable.
+              </p>
             ) : (
               <>
                 <p className="mt-2 text-sm text-amber-600">No one is assigned yet.</p>

@@ -40,7 +40,7 @@ export default function Providers() {
             const id = String(r.id || '');
             return (
               <div className="flex items-center gap-3 whitespace-nowrap">
-                <Avatar name={r.name} size={40} />
+                <Avatar name={r.name} src={r.profilePhoto} size={40} />
                 <div>
                   <p className="flex items-center gap-1.5 font-semibold text-slate-900">
                     {r.name}

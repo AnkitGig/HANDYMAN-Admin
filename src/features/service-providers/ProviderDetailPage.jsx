@@ -209,7 +209,7 @@ export default function ProviderDetailPage() {
         <div className="space-y-6">
           <Card className="p-5">
             <div className="flex items-center gap-4">
-              <Avatar name={provider.name} size={56} />
+              <Avatar name={provider.name} src={provider.profilePhoto} size={56} />
               <div className="min-w-0">
                 <h2 className="text-lg font-bold text-slate-900">{provider.name}</h2>
                 <p className="text-sm text-slate-500">{provider.profession}</p>

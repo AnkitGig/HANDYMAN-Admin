@@ -473,15 +473,21 @@ export default function AssignProviderModal({ booking, onClose, onAssign }) {
                       {isSelected && <div className="h-1.5 w-1.5 rounded-full bg-white" />}
                     </div>
 
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
-                        isCompany
-                          ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                          : 'bg-slate-100 border-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {isCompany ? <Building2 size={16} /> : initials}
-                    </span>
+                    {isCompany ? (
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold bg-indigo-50 border-indigo-200 text-indigo-700">
+                        <Building2 size={16} />
+                      </span>
+                    ) : item.profilePhoto ? (
+                      <img
+                        src={item.profilePhoto}
+                        alt={item.name}
+                        className="h-9 w-9 shrink-0 rounded-full object-cover border border-slate-200 bg-slate-100"
+                      />
+                    ) : (
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold bg-slate-100 border-slate-200 text-slate-700">
+                        {initials}
+                      </span>
+                    )}
 
                     <div className="min-w-0 leading-tight">
                       <div className="flex items-center gap-2 flex-wrap">
