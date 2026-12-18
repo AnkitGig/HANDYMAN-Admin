@@ -55,7 +55,7 @@ export default function Bookings() {
           h: 'Customer',
           r: (r) => (
             <span className="flex items-center gap-2.5 whitespace-nowrap">
-              <Avatar name={r.customer} />
+              <Avatar name={r.customer} src={r.customerObj?.profileImage} />
               {r.customer}
             </span>
           ),

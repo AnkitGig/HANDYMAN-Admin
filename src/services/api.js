@@ -568,8 +568,13 @@ export function normalizeAdminBooking(b) {
     (typeof assignedObj === 'object' && assignedObj ? resolveEntityName(assignedObj, '') : '');
 
   const isAssigned = Boolean(assignedId || providerName);
+  const hasCompanyHint = Boolean(
+    rawRole.includes('company') ||
+      (typeof assignedObj === 'object' && assignedObj && assignedObj.companyName) ||
+      b.assignedStaffId
+  );
   const assigneeType = isAssigned
-    ? rawRole.includes('company')
+    ? hasCompanyHint
       ? 'company'
       : 'provider'
     : '';
