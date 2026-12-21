@@ -10,6 +10,8 @@ const Bookings = lazy(() => import('../features/bookings/BookingsPage'));
 const BookingDetail = lazy(() => import('../features/bookings/BookingDetailPage'));
 const Providers = lazy(() => import('../features/service-providers/ProvidersPage'));
 const ProviderDetail = lazy(() => import('../features/service-providers/ProviderDetailPage'));
+const Companies = lazy(() => import('../features/companies/CompaniesPage'));
+const CompanyDetail = lazy(() => import('../features/companies/CompanyDetailPage'));
 const Customers = lazy(() => import('../features/customers/CustomersPage'));
 const CustomerDetail = lazy(() => import('../features/customers/CustomerDetailPage'));
 const Categories = lazy(() => import('../features/categories/CategoriesPage'));
@@ -33,6 +35,8 @@ export const router = createBrowserRouter([
       { path: ROUTES.BOOKING_DETAIL, element: <BookingDetail /> },
       { path: ROUTES.PROVIDERS, element: <Providers /> },
       { path: ROUTES.PROVIDER_DETAIL, element: <ProviderDetail /> },
+      { path: ROUTES.COMPANIES, element: <Companies /> },
+      { path: ROUTES.COMPANY_DETAIL, element: <CompanyDetail /> },
       { path: ROUTES.CUSTOMERS, element: <Customers /> },
       { path: ROUTES.CUSTOMER_DETAIL, element: <CustomerDetail /> },
       { path: ROUTES.CATEGORIES, element: <Categories /> },
