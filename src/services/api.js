@@ -986,7 +986,93 @@ export function normalizeAdminCompany(c) {
   };
 }
 
+export function normalizeAdminCustomer(u) {
+  const id = toMongoId(u._id) || toMongoId(u.id) || '';
+  const rawStatus = String(u.status || 'ACTIVE').toUpperCase();
+  const statusMap = {
+    ACTIVE: 'Active',
+    INACTIVE: 'Inactive',
+    PENDING: 'Pending',
+    BLOCKED: 'Blocked',
+    SUSPENDED: 'Suspended',
+  };
+  const status = statusMap[rawStatus] || normalizeStatus(u.status);
+  const stats = u.bookingStats || {};
+  const addresses = Array.isArray(u.addresses) ? u.addresses : [];
+  const defaultAddr = addresses.find((a) => a.isDefault) || addresses[0] || null;
+  const location = formatLocation(u.address || defaultAddr || u.location || u.city);
+
+  const recent = u.recentBookings || {};
+  const flatten = (arr, kind) =>
+    (Array.isArray(arr) ? arr : []).map((b) => ({
+      id: toMongoId(b._id) || toMongoId(b.id) || '',
+      displayId: b.bookingNumber || b.requestNumber || b.referenceNumber || toMongoId(b._id),
+      bookingKind: kind,
+      type: b.type || kind,
+      date: b.scheduledDate
+        ? `${formatDate(b.scheduledDate, false)}${b.scheduledTime ? `, ${b.scheduledTime}` : ''}`
+        : b.createdAt
+        ? formatDate(b.createdAt, true)
+        : '—',
+      createdAt: b.createdAt || '',
+      amount: b.finalAmount != null ? Number(b.finalAmount) : null,
+      status: normalizeBookingStatus(b.status),
+      rawStatus: b.status || '',
+    }));
+
+  const recentBookings = [
+    ...flatten(recent.normal, 'NORMAL'),
+    ...flatten(recent.emergency, 'EMERGENCY'),
+    ...flatten(recent.custom, 'CUSTOM'),
+  ].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+  return {
+    ...u,
+    id,
+    name: u.name || u.email || 'Customer',
+    email: u.email || '—',
+    phone: u.phone || '—',
+    profilePhoto: u.profileImage || u.profilePhoto || '',
+    location,
+    bio: u.bio || '',
+    dob: u.dob || '',
+    gender: u.gender || '',
+    status,
+    rawStatus,
+    isEmailVerified: Boolean(u.isEmailVerified),
+    isPhoneVerified: Boolean(u.isPhoneVerified),
+    totalBookings: Number(stats.totalBookings ?? 0) || 0,
+    normalCount: Number(stats.normalCount ?? 0) || 0,
+    emergencyCount: Number(stats.emergencyCount ?? 0) || 0,
+    customCount: Number(stats.customCount ?? 0) || 0,
+    addresses: addresses.map((a) => ({
+      ...a,
+      id: toMongoId(a._id) || toMongoId(a.id),
+      formatted: formatBookingAddress(a),
+    })),
+    recentBookings,
+    joined: u.createdAt ? formatDate(u.createdAt, false) : '—',
+  };
+}
+
 export const api = {
+  async getAdminCustomers({ status, search, page = 1, limit = 100 } = {}) {
+    const params = new URLSearchParams({
+      role: 'CUSTOMER',
+      page: String(page),
+      limit: String(limit),
+    });
+    if (status) params.set('status', status);
+    if (search) params.set('search', search);
+    const res = await request(`/users?${params.toString()}`);
+    return extractList(res).map(normalizeAdminCustomer);
+  },
+  async getAdminCustomer(id) {
+    const res = await request(`/users/${encodeURIComponent(id)}`);
+    const payload = res?.data?.user || res?.data || res;
+    if (!payload) throw new Error(res?.message || 'Customer not found');
+    return normalizeAdminCustomer(payload);
+  },
   async getAdminCompanies({ verificationStatus } = {}) {
     const query = verificationStatus
       ? `?verificationStatus=${encodeURIComponent(verificationStatus)}`
@@ -1152,6 +1238,7 @@ export const api = {
     if (resource === 'bookings') return this.getAdminBookings({ scope: 'ALL', page: 1, limit: 20 });
     if (resource === 'providers') return this.getAdminProviders();
     if (resource === 'companies') return this.getAdminCompanies();
+    if (resource === 'customers') return this.getAdminCustomers();
     if (USE_MOCK) { await wait(); return mock[resource].map((r) => ({ ...r })); }
     return request('/' + resource);
   },
