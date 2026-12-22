@@ -22,6 +22,7 @@ export default function SubcategoryForm({
   const [slug, setSlug] = useState('');
   const [slugEdited, setSlugEdited] = useState(false);
   const [description, setDescription] = useState('');
+  const [price, setPrice] = useState('');
   const [order, setOrder] = useState('1');
   const [status, setStatus] = useState('ACTIVE');
   const [isPopular, setIsPopular] = useState(true);
@@ -36,6 +37,7 @@ export default function SubcategoryForm({
       setSlug(subcategory.slug || '');
       setSlugEdited(true);
       setDescription(subcategory.description || '');
+      setPrice(subcategory.price != null ? String(subcategory.price) : '');
       setOrder(String(subcategory.order ?? 1));
       setStatus(
         String(subcategory.status || '').toUpperCase() === 'INACTIVE' || subcategory.status === 'Inactive'
@@ -48,6 +50,7 @@ export default function SubcategoryForm({
       setSlug('');
       setSlugEdited(false);
       setDescription('');
+      setPrice('');
       setOrder('1');
       setStatus('ACTIVE');
       setIsPopular(true);
@@ -91,6 +94,7 @@ export default function SubcategoryForm({
         name,
         slug: slug || toSlug(name),
         description,
+        price: price !== '' ? Number(price) : 0,
         status,
         order: Number(order) || 1,
         isPopular,
@@ -160,6 +164,17 @@ export default function SubcategoryForm({
 
   const settingsFields = (
     <div className="space-y-4">
+      <Input
+        required
+        label="Price (QAR) *"
+        type="number"
+        min={0}
+        step="0.01"
+        placeholder="e.g. 150"
+        value={price}
+        onChange={(e) => setPrice(e.target.value)}
+      />
+
       <div className="grid grid-cols-2 gap-3">
         <Input
           label="Display Order"

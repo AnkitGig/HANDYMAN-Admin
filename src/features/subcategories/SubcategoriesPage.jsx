@@ -6,6 +6,7 @@ import { ListPage, RowActions } from '../../components/common/ListPage';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ImageThumb } from '../../components/ui/ImageThumb';
+import { formatCurrency } from '../../utils/formatCurrency';
 
 export default function SubcategoriesPage() {
   const navigate = useNavigate();
@@ -54,6 +55,7 @@ export default function SubcategoriesPage() {
         },
         { h: 'Category', r: (r) => <span className="font-medium text-slate-700">{r.categoryName}</span> },
         { h: 'Slug', r: (r) => <span className="text-xs text-slate-500">{r.slug}</span> },
+        { h: 'Price', r: (r) => <b className="whitespace-nowrap text-slate-800">{formatCurrency(r.price ?? 0)}</b> },
         { h: 'Status', r: (r) => <Badge>{r.status}</Badge> },
         { h: 'Created On', r: (r) => r.created },
         { h: 'Actions', r: (r, c) => <RowActions r={r} ctx={c} /> },

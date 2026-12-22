@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarDays, FolderTree, Hash, Layers, Pencil, Star, Tag, T
 import { ROUTES } from '../../constants/routes';
 import { api } from '../../services/api';
 import { formatDate } from '../../utils/formatDate';
+import { formatCurrency } from '../../utils/formatCurrency';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { Loader } from '../../components/common/Loader';
 import { Badge } from '../../components/ui/Badge';
@@ -194,9 +195,11 @@ export default function SubcategoryDetailPage() {
 
           <div className="grid grid-cols-3 gap-3 text-center lg:col-span-5">
             <div className="rounded-2xl border border-slate-100 bg-slate-50/80 p-4">
-              <FolderTree size={22} className="mx-auto text-brand" />
-              <p className="mt-2 truncate text-sm font-extrabold text-slate-900">{subcategory.categoryName}</p>
-              <p className="text-xs font-medium text-slate-500">Parent Category</p>
+              <Tag size={22} className="mx-auto text-brand" />
+              <p className="mt-2 truncate text-lg font-extrabold text-slate-900">
+                {formatCurrency(subcategory.price ?? 0)}
+              </p>
+              <p className="text-xs font-medium text-slate-500">Price</p>
             </div>
 
             <div className="rounded-2xl border border-slate-100 bg-slate-50/80 p-4">

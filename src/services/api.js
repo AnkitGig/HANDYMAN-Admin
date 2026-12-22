@@ -428,17 +428,19 @@ export function normalizeSubcategory(s) {
     categoryId: cat ? cat._id : (s.categoryId || ''),
     categoryName: cat ? cat.name : (s.categoryName || '—'),
     categorySlug: cat ? cat.slug : (s.categorySlug || ''),
+    price: s.price != null && s.price !== '' ? Number(s.price) : 0,
     status: normalizeStatus(s.status),
     created: s.created || (s.createdAt ? formatDate(s.createdAt, false) : ''),
   };
 }
 
-export function buildSubcategoryFormData({ categoryId, name, slug, description, status = 'ACTIVE', order = 1, isPopular = false, image }) {
+export function buildSubcategoryFormData({ categoryId, name, slug, description, price = 0, status = 'ACTIVE', order = 1, isPopular = false, image }) {
   const fd = new FormData();
   fd.append('categoryId', categoryId);
   fd.append('name', String(name || '').trim());
   fd.append('slug', String(slug || '').trim());
   fd.append('description', String(description || '').trim());
+  fd.append('price', String(price !== '' && price != null ? Number(price) || 0 : 0));
   fd.append('status', toApiStatus(status));
   fd.append('order', String(Number(order) || 1));
   fd.append('isPopular', String(Boolean(isPopular)));
