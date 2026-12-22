@@ -434,13 +434,15 @@ export function normalizeSubcategory(s) {
   };
 }
 
-export function buildSubcategoryFormData({ categoryId, name, slug, description, price = 0, status = 'ACTIVE', order = 1, isPopular = false, image }) {
+export function buildSubcategoryFormData({ categoryId, name, slug, description, price, status = 'ACTIVE', order = 1, isPopular = false, image }) {
   const fd = new FormData();
   fd.append('categoryId', categoryId);
   fd.append('name', String(name || '').trim());
   fd.append('slug', String(slug || '').trim());
   fd.append('description', String(description || '').trim());
-  fd.append('price', String(price !== '' && price != null ? Number(price) || 0 : 0));
+  if (price !== '' && price != null) {
+    fd.append('price', String(Number(price) || 0));
+  }
   fd.append('status', toApiStatus(status));
   fd.append('order', String(Number(order) || 1));
   fd.append('isPopular', String(Boolean(isPopular)));
@@ -1058,6 +1060,65 @@ export function normalizeAdminCustomer(u) {
 }
 
 export const api = {
+  async getCustomerWallet(customerId, { page = 1, limit = 20, type } = {}) {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    if (type) params.set('type', type);
+    const res = await request(`/wallet/admin/customers/${encodeURIComponent(customerId)}?${params.toString()}`);
+    const data = res?.data || res || {};
+    return {
+      walletBalance: Number(data.walletBalance ?? 0) || 0,
+      totalCredited: Number(data.totalCredited ?? 0) || 0,
+      totalUsed: Number(data.totalUsed ?? 0) || 0,
+      currency: data.currency || 'QAR',
+      transactions: Array.isArray(data.transactions) ? data.transactions : [],
+      pagination: data.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 },
+    };
+  },
+  async creditCustomerWallet({ customerId, amount, reason }) {
+    const res = await request('/wallet/admin/credit', {
+      method: 'POST',
+      body: {
+        customerId: toMongoId(customerId),
+        amount: Number(amount),
+        reason: String(reason || '').trim(),
+      },
+    });
+    return res?.data || res;
+  },
+  async getWalletConfig() {
+    const res = await request('/wallet/admin/config');
+    const data = res?.data || res || {};
+    return {
+      referrerRewardAmount: Number(data.referrerRewardAmount ?? 50),
+      referredRewardAmount: Number(data.referredRewardAmount ?? 50),
+      isActive: Boolean(data.isActive ?? true),
+    };
+  },
+  async updateWalletConfig({ referrerRewardAmount, referredRewardAmount, isActive }) {
+    const body = {};
+    if (referrerRewardAmount !== '' && referrerRewardAmount != null) {
+      body.referrerRewardAmount = Number(referrerRewardAmount);
+    }
+    if (referredRewardAmount !== '' && referredRewardAmount != null) {
+      body.referredRewardAmount = Number(referredRewardAmount);
+    }
+    if (typeof isActive === 'boolean') {
+      body.isActive = isActive;
+    }
+    const res = await request('/wallet/admin/config', {
+      method: 'PATCH',
+      body,
+    });
+    const data = res?.data || res || {};
+    return {
+      referrerRewardAmount: Number(data.referrerRewardAmount ?? body.referrerRewardAmount ?? 50),
+      referredRewardAmount: Number(data.referredRewardAmount ?? body.referredRewardAmount ?? 50),
+      isActive: Boolean(data.isActive ?? body.isActive ?? true),
+    };
+  },
   async getAdminCustomers({ status, search, page = 1, limit = 100 } = {}) {
     const params = new URLSearchParams({
       role: 'CUSTOMER',

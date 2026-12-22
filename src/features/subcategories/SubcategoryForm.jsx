@@ -94,7 +94,7 @@ export default function SubcategoryForm({
         name,
         slug: slug || toSlug(name),
         description,
-        price: price !== '' ? Number(price) : 0,
+        price: price !== '' ? Number(price) : undefined,
         status,
         order: Number(order) || 1,
         isPopular,
@@ -165,8 +165,8 @@ export default function SubcategoryForm({
   const settingsFields = (
     <div className="space-y-4">
       <Input
-        required
-        label="Price (QAR) *"
+        required={!isEdit}
+        label={isEdit ? 'Price (QAR)' : 'Price (QAR) *'}
         type="number"
         min={0}
         step="0.01"

@@ -16,14 +16,21 @@ import {
   Zap,
   Wrench,
   User,
+  Wallet,
+  Plus,
+  ArrowUpRight,
+  ArrowDownLeft,
 } from 'lucide-react';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { Modal } from '../../components/ui/Modal';
+import { Input } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Table } from '../../components/ui/Table';
 import { formatCurrency } from '../../utils/formatCurrency';
+import { formatDate } from '../../utils/formatDate';
 import { api } from '../../services/api';
 
 const STATUS_TONE = {
@@ -47,7 +54,52 @@ export default function CustomerDetailPage() {
   const [customer, setCustomer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('bookings'); // 'bookings' | 'addresses'
+  const [activeTab, setActiveTab] = useState('bookings'); // 'bookings' | 'wallet' | 'addresses'
+
+  // Wallet state
+  const [wallet, setWallet] = useState({
+    walletBalance: 0,
+    totalCredited: 0,
+    totalUsed: 0,
+    currency: 'QAR',
+    transactions: [],
+    pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+  });
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [txType, setTxType] = useState('');
+  const [txPage, setTxPage] = useState(1);
+
+  // Add Wallet Reward modal state
+  const [rewardOpen, setRewardOpen] = useState(false);
+  const [rewardAmount, setRewardAmount] = useState('50');
+  const [rewardReason, setRewardReason] = useState('');
+  const [rewardBusy, setRewardBusy] = useState(false);
+  const [rewardError, setRewardError] = useState('');
+  const [toast, setToast] = useState('');
+
+  const notify = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3000);
+  };
+
+  const loadWallet = useCallback(
+    async (page = txPage, type = txType) => {
+      setWalletLoading(true);
+      try {
+        const w = await api.getCustomerWallet(id, {
+          page,
+          limit: 20,
+          type: type || undefined,
+        });
+        setWallet(w);
+      } catch {
+        // Keep existing wallet state if wallet endpoint returns empty/error
+      } finally {
+        setWalletLoading(false);
+      }
+    },
+    [id, txPage, txType]
+  );
 
   const loadCustomer = useCallback(async () => {
     setLoading(true);
@@ -65,6 +117,44 @@ export default function CustomerDetailPage() {
   useEffect(() => {
     loadCustomer();
   }, [loadCustomer]);
+
+  useEffect(() => {
+    loadWallet(txPage, txType);
+  }, [loadWallet, txPage, txType]);
+
+  const handleCreditSubmit = async (e) => {
+    e.preventDefault();
+    const numAmount = Number(rewardAmount);
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
+      setRewardError('Please enter a valid positive amount.');
+      return;
+    }
+    if (!rewardReason.trim()) {
+      setRewardError('Please enter a reason for this wallet reward.');
+      return;
+    }
+    setRewardBusy(true);
+    setRewardError('');
+    try {
+      const res = await api.creditCustomerWallet({
+        customerId: id,
+        amount: numAmount,
+        reason: rewardReason.trim(),
+      });
+      setRewardOpen(false);
+      setRewardAmount('50');
+      setRewardReason('');
+      notify(
+        `Credited ${formatCurrency(numAmount)} to ${customer?.name || 'customer'} (New balance: ${formatCurrency(res?.walletBalance ?? wallet.walletBalance + numAmount)})`
+      );
+      setTxPage(1);
+      await loadWallet(1, txType);
+    } catch (err) {
+      setRewardError(err.message || 'Failed to credit wallet.');
+    } finally {
+      setRewardBusy(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -127,15 +217,84 @@ export default function CustomerDetailPage() {
     },
   ];
 
+  const txColumns = [
+    {
+      h: 'Type',
+      r: (t) => {
+        const typeStr = String(t.type || t.transactionType || '').toUpperCase();
+        const isCredit = typeStr.includes('CREDIT') || typeStr.includes('REWARD') || typeStr.includes('REFERRAL') || Number(t.amount) > 0 && !typeStr.includes('DEBIT');
+        return (
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+              isCredit ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+            }`}
+          >
+            {isCredit ? <ArrowDownLeft size={12} /> : <ArrowUpRight size={12} />}
+            {t.source || t.category || t.type || 'Transaction'}
+          </span>
+        );
+      },
+    },
+    {
+      h: 'Reason / Description',
+      r: (t) => (
+        <span className="text-xs text-slate-700">
+          {t.reason || t.description || t.note || '—'}
+        </span>
+      ),
+    },
+    {
+      h: 'Amount',
+      r: (t) => {
+        const typeStr = String(t.type || t.transactionType || '').toUpperCase();
+        const isDebit = typeStr.includes('DEBIT') || typeStr.includes('USED');
+        return (
+          <b className={isDebit ? 'text-red-600' : 'text-emerald-600'}>
+            {isDebit ? '-' : '+'}
+            {formatCurrency(Math.abs(Number(t.amount || 0)))}
+          </b>
+        );
+      },
+    },
+    {
+      h: 'Balance After',
+      r: (t) => (
+        <span className="text-xs font-semibold text-slate-700">
+          {t.balanceAfter != null ? formatCurrency(t.balanceAfter) : '—'}
+        </span>
+      ),
+    },
+    {
+      h: 'Date',
+      r: (t) => (
+        <span className="text-xs text-slate-500">
+          {t.createdAt ? formatDate(t.createdAt, true) : '—'}
+        </span>
+      ),
+    },
+  ];
+
   const recentBookings = customer.recentBookings || [];
   const addresses = customer.addresses || [];
+  const transactions = wallet.transactions || [];
+  const totalPages = wallet.pagination?.totalPages || 1;
 
   return (
     <div className="space-y-6 pb-12">
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 shadow-lg">
+          <CheckCircle2 size={16} />
+          <span>{toast}</span>
+        </div>
+      )}
+
       <PageHeader
         title={`Customer: ${customer.name}`}
-        sub={`Profile, saved addresses, and booking history for ${customer.name}`}
+        sub={`Profile, wallet, saved addresses, and booking history for ${customer.name}`}
       >
+        <Button onClick={() => { setRewardError(''); setRewardOpen(true); }}>
+          <Plus size={16} /> Add Wallet Reward
+        </Button>
         <button
           onClick={() => navigate('/customers')}
           className="btn-light inline-flex items-center gap-2 text-sm font-semibold"
@@ -227,30 +386,99 @@ export default function CustomerDetailPage() {
         </div>
       </Card>
 
-      {/* 2. RECENT BOOKINGS & SAVED ADDRESSES TABS */}
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-6 border-b border-slate-100 px-6 pt-4 bg-slate-50/40">
-          <button
-            onClick={() => setActiveTab('bookings')}
-            className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition ${
-              activeTab === 'bookings'
-                ? 'border-brand text-brand'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <FileText size={16} /> Recent Bookings ({recentBookings.length})
-          </button>
+      {/* 2. WALLET SUMMARY CARD */}
+      <Card className="p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand">
+              <Wallet size={18} />
+            </span>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">Customer Wallet</h2>
+              <p className="text-xs text-slate-500">Loyalty credits, referral rewards, and usage history</p>
+            </div>
+          </div>
+          <Button onClick={() => { setRewardError(''); setRewardOpen(true); }}>
+            <Plus size={15} /> Add Wallet Reward
+          </Button>
+        </div>
 
-          <button
-            onClick={() => setActiveTab('addresses')}
-            className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition ${
-              activeTab === 'addresses'
-                ? 'border-brand text-brand'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <MapPin size={16} /> Saved Addresses ({addresses.length})
-          </button>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-4">
+            <p className="text-xs font-medium text-slate-500">Current Balance</p>
+            <p className="mt-1 text-2xl font-extrabold text-slate-900">
+              {formatCurrency(wallet.walletBalance)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+            <p className="text-xs font-medium text-emerald-700">Total Credited</p>
+            <p className="mt-1 text-2xl font-extrabold text-emerald-700">
+              {formatCurrency(wallet.totalCredited)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-4">
+            <p className="text-xs font-medium text-slate-500">Total Used</p>
+            <p className="mt-1 text-2xl font-extrabold text-slate-800">
+              {formatCurrency(wallet.totalUsed)}
+            </p>
+          </div>
+        </div>
+      </Card>
+
+      {/* 3. RECENT BOOKINGS, WALLET TRANSACTIONS & SAVED ADDRESSES TABS */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-6 pt-4 bg-slate-50/40">
+          <div className="flex flex-wrap items-center gap-6">
+            <button
+              onClick={() => setActiveTab('bookings')}
+              className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition ${
+                activeTab === 'bookings'
+                  ? 'border-brand text-brand'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <FileText size={16} /> Recent Bookings ({recentBookings.length})
+            </button>
+
+            <button
+              onClick={() => setActiveTab('wallet')}
+              className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition ${
+                activeTab === 'wallet'
+                  ? 'border-brand text-brand'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Wallet size={16} /> Wallet Transactions ({wallet.pagination?.total ?? transactions.length})
+            </button>
+
+            <button
+              onClick={() => setActiveTab('addresses')}
+              className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition ${
+                activeTab === 'addresses'
+                  ? 'border-brand text-brand'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <MapPin size={16} /> Saved Addresses ({addresses.length})
+            </button>
+          </div>
+
+          {activeTab === 'wallet' && (
+            <div className="pb-2.5">
+              <select
+                value={txType}
+                onChange={(e) => {
+                  setTxType(e.target.value);
+                  setTxPage(1);
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-brand"
+              >
+                <option value="">All Types</option>
+                <option value="CREDIT">Credit</option>
+                <option value="DEBIT">Debit</option>
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="p-2 sm:p-4">
@@ -260,6 +488,43 @@ export default function CustomerDetailPage() {
               rows={recentBookings}
               empty={<p className="py-10 text-center text-slate-400">No bookings found for this customer.</p>}
             />
+          )}
+
+          {activeTab === 'wallet' && (
+            walletLoading ? (
+              <div className="flex items-center justify-center py-12 text-slate-400">
+                <Loader2 size={20} className="animate-spin text-brand mr-2" /> Loading transactions...
+              </div>
+            ) : (
+              <>
+                <Table
+                  columns={txColumns}
+                  rows={transactions}
+                  empty={<p className="py-10 text-center text-slate-400">No wallet transactions yet.</p>}
+                />
+                {totalPages > 1 && (
+                  <div className="mt-3 flex items-center justify-end gap-2 px-2">
+                    <Button
+                      variant="light"
+                      disabled={txPage <= 1}
+                      onClick={() => setTxPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <span className="text-xs font-semibold text-slate-500">
+                      Page {txPage} of {totalPages}
+                    </span>
+                    <Button
+                      variant="light"
+                      disabled={txPage >= totalPages}
+                      onClick={() => setTxPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                )}
+              </>
+            )
           )}
 
           {activeTab === 'addresses' &&
@@ -296,6 +561,55 @@ export default function CustomerDetailPage() {
             ))}
         </div>
       </Card>
+
+      {/* Add Wallet Reward Modal */}
+      {rewardOpen && (
+        <Modal title="Add Wallet Reward" onClose={() => setRewardOpen(false)}>
+          <form onSubmit={handleCreditSubmit} className="space-y-4">
+            <p className="text-xs text-slate-500">
+              Credit loyalty reward directly to <b>{customer.name}</b>&apos;s wallet (in QAR). Customer will receive a push &amp; in-app notification.
+            </p>
+
+            <Input
+              required
+              label="Amount (QAR) *"
+              type="number"
+              min={1}
+              step="0.01"
+              placeholder="e.g. 50"
+              value={rewardAmount}
+              onChange={(e) => setRewardAmount(e.target.value)}
+            />
+
+            <label className="block text-[13px] font-semibold">
+              Reason *
+              <textarea
+                required
+                rows={3}
+                className="field mt-1 font-normal"
+                placeholder="e.g. Loyalty bonus for valued customer"
+                value={rewardReason}
+                onChange={(e) => setRewardReason(e.target.value)}
+              />
+            </label>
+
+            {rewardError && (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+                {rewardError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="light" type="button" onClick={() => setRewardOpen(false)} disabled={rewardBusy}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={rewardBusy}>
+                {rewardBusy ? 'Crediting...' : 'Credit Wallet'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }
