@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarDays,
@@ -25,7 +25,8 @@ import {
   Cell
 } from 'recharts';
 import { Card } from '../../components/ui/Card';
-import { mock } from '../../services/api';
+import { mock, api } from '../../services/api';
+import { useRealtimeStore } from '../../store/realtimeStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 
 const { bookings, trend, statusSplit, topCats } = mock;
@@ -38,6 +39,22 @@ const spark4 = [{ v: 12 }, { v: 15 }, { v: 18 }, { v: 16 }, { v: 22 }, { v: 20 }
 
 export default function Dashboard() {
   const [metric, setMetric] = useState('bookings');
+  const dashboardVersion = useRealtimeStore((s) => s.dashboardVersion);
+  const [liveBookings, setLiveBookings] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api.getAdminBookings({ scope: 'ALL', page: 1, limit: 10 })
+      .then((list) => {
+        if (active && Array.isArray(list) && list.length > 0) {
+          setLiveBookings(list);
+        }
+      })
+      .catch(() => { /* fallback to mock */ });
+    return () => { active = false; };
+  }, [dashboardVersion]);
+
+  const recentRows = liveBookings.length > 0 ? liveBookings : bookings;
   const total = statusSplit.reduce((a, s) => a + s.value, 0);
 
   // Status badge styling matching the screenshot
@@ -445,15 +462,15 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {bookings.slice(0, 3).map((b) => {
+                {recentRows.slice(0, 3).map((b) => {
                   const avatar = avatarColors[b.customer] || {
                     bg: 'bg-brand-500',
-                    text: b.customer.slice(0, 2).toUpperCase(),
+                    text: (b.customer || 'U').slice(0, 2).toUpperCase(),
                   };
 
                   return (
                     <tr key={b.id} className="hover:bg-brand-50/50 transition-colors duration-150 cursor-pointer">
-                      <td className="py-3.5 pr-4 font-bold text-slate-900">{b.id}</td>
+                      <td className="py-3.5 pr-4 font-bold text-slate-900">{b.displayId || b.id}</td>
                       <td className="py-3.5 pr-4">
                         <span className="flex items-center gap-2.5">
                           <span

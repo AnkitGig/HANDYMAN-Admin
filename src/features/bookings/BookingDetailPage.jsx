@@ -12,6 +12,7 @@ import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { api } from '../../services/api';
+import { useRealtimeStore } from '../../store/realtimeStore';
 import AssignProviderModal from './AssignProviderModal';
 
 export default function BookingDetailPage() {
@@ -20,6 +21,7 @@ export default function BookingDetailPage() {
   const navigate = useNavigate();
 
   const bookingKind = (searchParams.get('kind') || 'NORMAL').toUpperCase();
+  const bookingsVersion = useRealtimeStore((s) => s.bookingsVersion);
 
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -29,7 +31,7 @@ export default function BookingDetailPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    if (!booking) setLoading(true);
     setError('');
     api
       .getAdminBookingDetails({ bookingKind, bookingId: id })
@@ -37,7 +39,7 @@ export default function BookingDetailPage() {
         if (active) setBooking(data);
       })
       .catch((err) => {
-        if (active) setError(err.message || 'Failed to load booking details.');
+        if (active && !booking) setError(err.message || 'Failed to load booking details.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -45,7 +47,7 @@ export default function BookingDetailPage() {
     return () => {
       active = false;
     };
-  }, [id, bookingKind]);
+  }, [id, bookingKind, bookingsVersion]);
 
   if (loading) {
     return (

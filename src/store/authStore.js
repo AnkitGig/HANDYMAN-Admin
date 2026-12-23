@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
+import { disconnectAdminSocket } from '../services/socket';
+import { useRealtimeStore } from './realtimeStore';
 
 const USER_KEY = 'gts_admin_user';
 const TOKEN_KEY = 'gts_admin_token';
@@ -29,6 +31,8 @@ export const useAuthStore = create((set) => ({
     set({ user, token: accessToken });
   },
   logout() {
+    disconnectAdminSocket();
+    useRealtimeStore.getState().reset();
     try {
       localStorage.removeItem(USER_KEY);
       localStorage.removeItem(TOKEN_KEY);

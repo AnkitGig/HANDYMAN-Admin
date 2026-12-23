@@ -5,6 +5,7 @@ import { ListPage } from '../../components/common/ListPage';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { formatCurrency } from '../../utils/formatCurrency';
+import { useRealtimeStore } from '../../store/realtimeStore';
 import AssignProviderModal from './AssignProviderModal';
 
 const KIND_TONE = {
@@ -19,11 +20,12 @@ const countStatus = (rows, status) => String(rows.filter((r) => r.status === sta
 export default function Bookings() {
   const navigate = useNavigate();
   const [assigningBooking, setAssigningBooking] = useState(null);
+  const bookingsVersion = useRealtimeStore((s) => s.bookingsVersion);
 
   return (
     <ListPage
       title="Bookings" sub="Manage and track all customer service requests." noun="bookings" file="bookings"
-      resource="bookings" searchPh="Search by booking ID, customer, or service..."
+      resource="bookings" refreshKey={bookingsVersion} searchPh="Search by booking ID, customer, or service..."
       searchKeys={['id', 'displayId', 'customer', 'service', 'provider', 'bookingKind']}
       detailPath="/bookings/:id"
       tabs={['Pending', 'Scheduled', 'In Progress', 'Completed', 'Cancelled', 'Refunded']}
