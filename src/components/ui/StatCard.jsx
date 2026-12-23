@@ -13,9 +13,11 @@ export function StatCard({ icon: Icon, label, value, change, tint = 'red', spark
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium text-slate-600">{label}</p>
         <p className="text-xl font-extrabold tracking-tight">{value}</p>
-        <p className={`flex items-center gap-1 text-xs font-semibold ${up ? 'text-green-600' : 'text-red-600'}`}>
-          {up ? <ArrowUp size={14} /> : <ArrowDown size={14} />}{String(change).replace(/^[+-]/, up ? '+' : '-')}
-        </p>
+        {Boolean(change) && (
+          <p className={`flex items-center gap-1 text-xs font-semibold ${up ? 'text-green-600' : 'text-red-600'}`}>
+            {up ? <ArrowUp size={14} /> : <ArrowDown size={14} />}{String(change).replace(/^[+-]/, up ? '+' : '-')}
+          </p>
+        )}
       </div>
       {spark && (
         <div className="h-12 w-20 shrink-0 self-end">

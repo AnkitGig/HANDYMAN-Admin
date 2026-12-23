@@ -12,11 +12,13 @@ export const useRealtimeStore = create((set) => ({
   toasts: [],
   bookingsVersion: 0,
   dashboardVersion: 0,
+  supportVersion: 0,
 
   setConnected: (connected) => set({ connected }),
 
   bumpBookings: () => set((s) => ({ bookingsVersion: s.bookingsVersion + 1 })),
   bumpDashboard: () => set((s) => ({ dashboardVersion: s.dashboardVersion + 1 })),
+  bumpSupport: () => set((s) => ({ supportVersion: s.supportVersion + 1 })),
 
   pushToast: (toast) => {
     const id = toast.id || makeId();
@@ -73,5 +75,6 @@ export const useRealtimeStore = create((set) => ({
       toasts: [],
       bookingsVersion: 0,
       dashboardVersion: 0,
+      supportVersion: 0,
     }),
 }));

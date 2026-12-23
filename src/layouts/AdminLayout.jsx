@@ -95,11 +95,20 @@ export default function AdminLayout() {
       );
     };
 
-    const onDashboardUpdated = () => {
+    const onDashboardUpdated = (payload = {}) => {
       store.bumpDashboard();
+      if (
+        payload?.event === 'SUPPORT_TICKET_CREATED' ||
+        payload?.event === 'SUPPORT_TICKET_UPDATED'
+      ) {
+        store.bumpSupport();
+      }
     };
 
     const onNotificationNew = (payload = {}) => {
+      if (payload?.type === 'SUPPORT_TICKET_CREATED') {
+        store.bumpSupport();
+      }
       const meta = extractBookingMeta(payload);
       const title = payload.title || 'New Notification';
       const message = payload.message || payload.body || meta.ref || 'You have a new admin notification.';

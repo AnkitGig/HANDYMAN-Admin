@@ -1059,7 +1059,103 @@ export function normalizeAdminCustomer(u) {
   };
 }
 
+const SUPPORT_STATUS_LABEL = {
+  OPEN: 'Open',
+  IN_PROGRESS: 'In Progress',
+  RESOLVED: 'Resolved',
+  CLOSED: 'Closed',
+};
+
+const SUPPORT_PRIORITY_LABEL = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  URGENT: 'Urgent',
+};
+
+export function normalizeSupportTicket(t) {
+  const id = toMongoId(t._id) || toMongoId(t.id) || '';
+  const userObj = t.userId && typeof t.userId === 'object' ? t.userId : null;
+  const resolvedByObj = t.resolvedBy && typeof t.resolvedBy === 'object' ? t.resolvedBy : null;
+  const rawStatus = String(t.status || 'OPEN').toUpperCase();
+  const rawPriority = String(t.priority || 'MEDIUM').toUpperCase();
+
+  return {
+    ...t,
+    id,
+    ticketNumber: t.ticketNumber || id,
+    subject: t.subject || '—',
+    description: t.description || '',
+    category: t.category || 'OTHER',
+    rawPriority,
+    priority: SUPPORT_PRIORITY_LABEL[rawPriority] || t.priority || 'Medium',
+    rawStatus,
+    status: SUPPORT_STATUS_LABEL[rawStatus] || t.status || 'Open',
+    userRole: t.userRole || userObj?.role || 'CUSTOMER',
+    userName: userObj?.companyName || userObj?.name || t.user || 'User',
+    userEmail: userObj?.email || '',
+    userPhone: userObj?.phone || '',
+    userPhoto: userObj?.profileImage || '',
+    attachments: Array.isArray(t.attachments) ? t.attachments.filter(Boolean) : [],
+    resolutionNote: t.resolutionNote || '',
+    resolvedByName: resolvedByObj?.name || resolvedByObj?.email || '',
+    resolvedAt: t.resolvedAt ? formatDate(t.resolvedAt, true) : '',
+    date: t.createdAt ? formatDate(t.createdAt, true) : t.date || '—',
+  };
+}
+
 export const api = {
+  async getSupportTickets({ status, category, priority, userRole, search, page = 1, limit = 20 } = {}) {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    if (status) params.set('status', status);
+    if (category) params.set('category', category);
+    if (priority) params.set('priority', priority);
+    if (userRole) params.set('userRole', userRole);
+    if (search) params.set('search', search);
+
+    const res = await request(`/support?${params.toString()}`);
+    const data = res?.data || res || {};
+    const items = Array.isArray(data.tickets) ? data.tickets : extractList(res);
+    const summary = data.summary || {
+      total: items.length,
+      open: items.filter((t) => t.status === 'OPEN').length,
+      inProgress: items.filter((t) => t.status === 'IN_PROGRESS').length,
+      resolved: items.filter((t) => t.status === 'RESOLVED').length,
+      closed: items.filter((t) => t.status === 'CLOSED').length,
+    };
+    return {
+      summary: {
+        total: Number(summary.total ?? 0),
+        open: Number(summary.open ?? 0),
+        inProgress: Number(summary.inProgress ?? 0),
+        resolved: Number(summary.resolved ?? 0),
+        closed: Number(summary.closed ?? 0),
+      },
+      tickets: items.map(normalizeSupportTicket),
+      pagination: data.pagination || { total: items.length, page, limit, totalPages: 1 },
+    };
+  },
+  async getSupportTicket(id) {
+    const res = await request(`/support/${encodeURIComponent(id)}`);
+    const payload = res?.data?.ticket || res?.data || res;
+    if (!payload) throw new Error(res?.message || 'Ticket not found');
+    return normalizeSupportTicket(payload);
+  },
+  async updateSupportTicketStatus(id, { status, resolutionNote }) {
+    const body = { status };
+    if (resolutionNote != null && String(resolutionNote).trim() !== '') {
+      body.resolutionNote = String(resolutionNote).trim();
+    }
+    const res = await request(`/support/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body,
+    });
+    const payload = res?.data?.ticket || res?.data;
+    return payload ? normalizeSupportTicket(payload) : res;
+  },
   async getCustomerWallet(customerId, { page = 1, limit = 20, type } = {}) {
     const params = new URLSearchParams({
       page: String(page),
